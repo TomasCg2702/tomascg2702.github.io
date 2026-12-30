@@ -2222,7 +2222,7 @@ function stepPhysicsPunches(p, input, dt) {
   const canPunch = p.hp > 0 && !(p.down > 0) && !(p.getUp > 0) && !(p.diveT > 0) && p.carry < 0 && !(p.hands.L.grabType === 'ledge' || p.hands.R.grabType === 'ledge');
   if (canPunch && input.punchL && p.punchL <= 0 && !p.hands.L.grabType && !p.severed?.armL) {
     p.punchL = 0.34; p.punchHitL = false;
-    if (p.bal) { p.bal.vFwd += 0.85; p.bal.vSide -= 0.95; }
+    if (p.bal) { p.bal.vFwd += 0.42; p.bal.vSide -= 0.48; }
     p.velocity.x += sf * 2.2; p.velocity.z += cf * 2.2;
     if (typeof swish === 'function') swish(0.45, 0.55);
   }
@@ -2231,7 +2231,7 @@ function stepPhysicsPunches(p, input, dt) {
     const hasWpn = p.weapon && p.weapon !== 'fist' && p.weapon !== 'rock';
     p.punchR = hasWpn ? 0.44 : 0.34; p.punchHitR = false;
     const wm = hasWpn ? (WEAPON_MASS[p.weapon] || 1.2) : 0.65;
-    if (p.bal) { p.bal.vFwd += 0.95 * wm; p.bal.vSide += 1.05 * wm; }
+    if (p.bal) { p.bal.vFwd += 0.48 * wm; p.bal.vSide += 0.52 * wm; }
     p.velocity.x += sf * (hasWpn ? 2.8 : 2.2); p.velocity.z += cf * (hasWpn ? 2.8 : 2.2);
     if (typeof swish === 'function') swish(hasWpn ? 0.85 : 0.45, wm);
   }
@@ -2285,8 +2285,8 @@ function stepPhysicsPunches(p, input, dt) {
               }
               // ¡DESEQUILIBRIO MASSIVO! Si estaba en un pie o en un puente -> ¡AL PISO / AL ABISMO!
               if (foe.bal) {
-                foe.bal.vFwd -= (hasWpn ? 4.2 : 3.2) * leanBoost;
-                foe.bal.vSide += (side === 'L' ? 1 : -1) * (hasWpn ? 3.8 : 2.9) * leanBoost;
+                foe.bal.vFwd -= (hasWpn ? 3.2 : 2.3) * leanBoost;
+                foe.bal.vSide += (side === 'L' ? 1 : -1) * (hasWpn ? 2.9 : 2.1) * leanBoost;
               }
               // Desarmar al rival si tenía un arma rara y le pegaste de lleno!
               if (foe.weapon !== 'fist' && foe.weapon !== 'rock' && (hasWpn || Math.random() < 0.32)) {
@@ -2295,10 +2295,13 @@ function stepPhysicsPunches(p, input, dt) {
                 if (p === players[me] && typeof $ === 'function') { $('move').textContent = '¡DESARMADO DE UNA PIÑA!'; moveT = 1.15; }
               }
               const hitPt = foe.position.clone().add(new THREE.Vector3(0, 1.38, 0));
-              if (typeof bloodSpray === 'function') bloodSpray(hitPt, new THREE.Vector3(nx, 0.35, nz), hasWpn ? 24 : 12, hasWpn ? 1.2 : 0.85);
-              if (typeof fleshCut === 'function') fleshCut(hasWpn ? 1.25 : 0.88);
-              if (typeof thud === 'function') thud(0.88, hasWpn ? 165 : 230);
-              if (typeof gruntSfx === 'function') gruntSfx(0.92, true);
+              if (typeof fx === 'function') fx('punch', hitPt.x, hitPt.y, hitPt.z);
+              else {
+                if (typeof bloodSpray === 'function') bloodSpray(hitPt, new THREE.Vector3(nx, 0.35, nz), hasWpn ? 24 : 12, hasWpn ? 1.2 : 0.85);
+                if (typeof fleshCut === 'function') fleshCut(hasWpn ? 1.25 : 0.88);
+                if (typeof thud === 'function') thud(0.88, hasWpn ? 165 : 230);
+                if (typeof gruntSfx === 'function') gruntSfx(0.92, true);
+              }
               if (typeof addFlinch === 'function') addFlinch(foe, 'head', { x: side === 'L' ? 0.6 : -0.6, z: -1 }, hasWpn ? 1.55 : 1.15);
               if (p === players[me]) {
                 shake = Math.max(shake, hasWpn ? 0.30 : 0.18);
@@ -2579,7 +2582,7 @@ function stepStickyHands(p, input, dt) {
       H.liftRival = null;
       foe.velocity.set(sf * 12.2, 5.2, cf * 12.2);
       foe.onGround = false;
-      tripGladiator(foe, sf, cf, foe === players[me] ? '¡TE REVOLEARON POR EL AIRE!' : '¡REVOLEASTE AL RIVAL!');
+      tripGladiator(foe, sf, cf, foe === players[me] ? '¡TE REVOLEARON POR EL AIRE!' : '¡REVOLEASTE AL RIVAL!', true);
       if (typeof gruntSfx === 'function') gruntSfx(1.05, false);
       if (typeof swish === 'function') swish(1.1, 1.5);
       if (p === players[me] && typeof addCrowdFavor === 'function') { addCrowdFavor(28, '¡REVOLEASTE AL RIVAL!'); crowdRoarSfx(1.2); }
@@ -2626,16 +2629,15 @@ function syncFeetToBody(p, addWobble = 0) {
   }
 }
 
-function tripGladiator(p, dirX, dirZ, reason = '¡TE TROPEZASTE!') {
+function tripGladiator(p, dirX, dirZ, reason = '¡TE TROPEZASTE!', force = false) {
   if (p.down > 0 || p.hp <= 0) return;
+  if (!force && (p.noDown || 0) > 0) return;
   const d = Math.hypot(dirX, dirZ) || 1;
   const nx = dirX / d, nz = dirZ / d;
-  p.down = (typeof players !== 'undefined' && p === players[me]) ? 1.25 : 1.48;
+  p.down = force ? ((typeof players !== 'undefined' && p === players[me]) ? 1.12 : 1.28) : ((typeof players !== 'undefined' && p === players[me]) ? 0.82 : 1.05);
   p.sw = 0; p.spinYaw = 0; p.spinRoll = 0; p.fencingThrustT = 0; p.parryT = 0; p.block = false;
   p.velocity.x = nx * 3.9; p.velocity.z = nz * 3.9;
   p._planchazoCd = 0;
-  // El público se ríe y tira uvas resbalosas o un ánfora de vino romano cuando alguien se cae!
-  if (typeof spawnCrowdToss === 'function' && mode) spawnCrowdToss(p.position.x, p.position.z);
   // Si llevaba un barril encima, sale rodando por la arena!
   if (p.carry >= 0) {
     const ob = arena.obstacles[p.carry];
@@ -2648,10 +2650,13 @@ function tripGladiator(p, dirX, dirZ, reason = '¡TE TROPEZASTE!') {
   if (p.hands) { releaseStickyHand(p, 'L'); releaseStickyHand(p, 'R'); }
   p.diveT = 0;
   if (p.bal) { p.bal.leanFwd = 0; p.bal.leanSide = 0; p.bal.vFwd = 0; p.bal.vSide = 0; }
-  if (typeof bodyFallSfx === 'function') bodyFallSfx();
-  if (typeof tripSfx === 'function') tripSfx();
-  if (typeof puff === 'function') {
-    for (let k = 0; k < 4; k++) puff(p.position.x + (Math.random() - 0.5) * 0.75, 0.14, p.position.z + (Math.random() - 0.5) * 0.75, 0xcab084, 0.62, 0.68);
+  if (typeof fx === 'function') fx('trip', p.position.x, p.position.y, p.position.z);
+  else {
+    if (typeof bodyFallSfx === 'function') bodyFallSfx();
+    if (typeof tripSfx === 'function') tripSfx();
+    if (typeof puff === 'function') {
+      for (let k = 0; k < 4; k++) puff(p.position.x + (Math.random() - 0.5) * 0.75, 0.14, p.position.z + (Math.random() - 0.5) * 0.75, 0xcab084, 0.62, 0.68);
+    }
   }
   if (typeof players !== 'undefined' && p === players[me]) {
     shake = Math.max(shake, 0.28);
@@ -2693,8 +2698,8 @@ function stepManualFootwork(p, input, dt, camYaw) {
     const flD = getFloorInfoAt(p.position.x, p.position.z, p.position.y + 0.35);
     if (p.position.y <= flD.y) {
       p.position.y = flD.y; p.velocity.y = 0; p.onGround = true; p.diveT = 0;
-      tripGladiator(p, Math.sin(p.facing), Math.cos(p.facing), '¡DE PANZA A LA ARENA!');
-      p.down = 0.78;
+      tripGladiator(p, Math.sin(p.facing), Math.cos(p.facing), '¡DE PANZA A LA ARENA!', true);
+      p.down = 0.72;
     } else {
       p.onGround = false;
     }
@@ -2704,14 +2709,14 @@ function stepManualFootwork(p, input, dt, camYaw) {
   }
 
   // Orientación libre si Lock-On está apagado: mirar hacia la cámara
-  if (!input.lock && Number.isFinite(camYaw)) {
+  if (!input.lock && typeof input.yaw === 'number' && Number.isFinite(camYaw)) {
     const camFwdYaw = Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw));
     p.facing = lerpAngle(p.facing, camFwdYaw, 1 - Math.exp(-8.5 * dt));
   }
   const sf = Math.sin(p.facing), cf = Math.cos(p.facing);
   const lx = cf, lz = -sf; // izquierda del personaje (+X local)
-  const carryHeavy = p.carry >= 0 ? 1.48 : 1.0;
-  const heavyWpn = (p.weapon === 'hammer' || p.weapon === 'axe_2handed' || p.weapon === 'sword_2handed') ? 1.15 : 1.0;
+  const carryHeavy = p.carry >= 0 ? 1.20 : 1.0;
+  const heavyWpn = (p.weapon === 'hammer' || p.weapon === 'axe_2handed' || p.weapon === 'sword_2handed') ? 1.08 : 1.0;
   const instab = carryHeavy * heavyWpn;
 
   const stepL = !!input.stepL;
@@ -2720,9 +2725,9 @@ function stepManualFootwork(p, input, dt, camYaw) {
   const leanB = !!input.leanBack;
   const sideMode = !!input.sidestep;
 
-  // Inclinación voluntaria con W (adelante) / S (atrás): te da pasos largos o te salva de caerte!
-  if (leanF) b.vFwd += 3.35 * dt;
-  if (leanB) b.vFwd -= 3.35 * dt;
+  // Inclinación voluntaria con W (adelante) / S (atrás): pasos largos sin tirarte de cara enseguida!
+  if (leanF) b.vFwd += 2.20 * dt;
+  if (leanB) b.vFwd -= 2.20 * dt;
 
   // Función auxiliar para levantar y plantar cada pie con física real
   const handleFoot = (isLeft, held) => {
@@ -2743,12 +2748,12 @@ function stepManualFootwork(p, input, dt, camYaw) {
     f[prevK] = held;
 
     if (justPressed && !f[airK]) {
-      // ¡SIN PISO! Levantó los dos pies a la vez -> saltito torpe desesperado!
+      // ¡SIN PISO! Levantó los dos pies a la vez -> saltito torpe divertido!
       if (f[otherAirK]) {
         if (p.onGround) {
           p.velocity.y = 2.65; p.onGround = false;
-          b.vSide += (Math.random() < 0.5 ? -2.2 : 2.2) * instab;
-          b.vFwd += 1.35 * instab;
+          b.vSide += (Math.random() < 0.5 ? -1.05 : 1.05) * instab;
+          b.vFwd += 0.62 * instab;
           if (typeof players !== 'undefined' && p === players[me] && typeof $ === 'function') {
             $('move').textContent = '¡LOS DOS PIES EN EL AIRE!'; moveT = 0.72;
           }
@@ -2760,31 +2765,31 @@ function stepManualFootwork(p, input, dt, camYaw) {
       f[holdK] = 0;
       f[startK].copy(f[posK]);
 
-      // ¿Repitió el mismo pie dos veces seguidas? -> saltito chueco en una pata + tirón de desequilibrio!
+      // ¿Repitió el mismo pie dos veces seguidas? -> saltito chueco en una pata con leve desequilibrio
       let sameFootPen = 1.0;
       if (f.lastPlanted === footTag && Math.hypot(p.velocity.x, p.velocity.z) > 0.35) {
-        f[badK] = 0.48;
-        sameFootPen = 0.48;
-        b.vSide += sgn * 1.95 * instab;
+        f[badK] = 0.42;
+        sameFootPen = 0.64;
+        b.vSide += sgn * 0.92 * instab;
         if (typeof players !== 'undefined' && p === players[me] && typeof $ === 'function') {
-          $('move').textContent = '¡MISMO PIE! ALTERNÁ A Y D'; moveT = 0.65;
+          $('move').textContent = '¡MISMO PIE! ALTERNÁ A Y D'; moveT = 0.55;
         }
       }
 
       // Calcular destino real de la zancada según inclinación W/S o paso de costado Shift
       const strideFwd = sideMode ? 0.14
         : leanB ? -0.74
-        : leanF ? (1.06 + clamp(b.leanFwd * 0.45, 0, 0.32))
-        : (0.80 + clamp(b.leanFwd * 0.35, -0.20, 0.25));
+        : leanF ? (1.06 + clamp(b.leanFwd * 0.40, 0, 0.30))
+        : (0.82 + clamp(b.leanFwd * 0.30, -0.18, 0.24));
       const strideSide = sideMode ? (sgn * 0.78) : (sgn * 0.21);
-      const scale = sameFootPen * (p.carry >= 0 ? 0.80 : 1.0);
+      const scale = sameFootPen * (p.carry >= 0 ? 0.84 : 1.0);
       f[tgtK].set(
         p.position.x + sf * strideFwd * scale + lx * strideSide,
         0.08,
         p.position.z + cf * strideFwd * scale + lz * strideSide
       );
-      // Al despegar el pie del piso, el peso se vuelca levemente hacia el lado sin apoyo
-      b.vSide += sgn * 0.82 * instab;
+      // Al despegar el pie del piso, el peso se vuelca suavemente hacia el lado sin apoyo
+      b.vSide += sgn * 0.42 * instab;
     }
 
     if (f[airK]) {
@@ -2793,9 +2798,9 @@ function stepManualFootwork(p, input, dt, camYaw) {
       const easeU = u * u * (3 - 2 * u);
       // Mientras el pie está en el aire, actualiza el destino si seguís moviendo la inclinación
       if (u < 0.75) {
-        const dynFwd = sideMode ? 0.14 : leanB ? -0.74 : leanF ? 1.08 : 0.80;
+        const dynFwd = sideMode ? 0.14 : leanB ? -0.74 : leanF ? 1.08 : 0.82;
         const dynSide = sideMode ? (sgn * 0.78) : (sgn * 0.21);
-        const sc = (p.carry >= 0 ? 0.80 : 1.0);
+        const sc = (p.carry >= 0 ? 0.84 : 1.0);
         f[tgtK].x += ((p.position.x + sf * dynFwd * sc + lx * dynSide) - f[tgtK].x) * (1 - Math.exp(-8 * dt));
         f[tgtK].z += ((p.position.z + cf * dynFwd * sc + lz * dynSide) - f[tgtK].z) * (1 - Math.exp(-8 * dt));
       }
@@ -2803,46 +2808,46 @@ function stepManualFootwork(p, input, dt, camYaw) {
       f[posK].z = THREE.MathUtils.lerp(f[startK].z, f[tgtK].z, easeU);
       // Elevación bien visible hasta la rodilla + altura real de la plataforma/rampa debajo del pie!
       const footFlY = getFloorInfoAt(f[posK].x, f[posK].z, p.position.y + 0.40).y;
-      const tremble = f[holdK] > 0.34 ? Math.sin(f[holdK] * 18) * 0.045 : 0;
+      const tremble = f[holdK] > 0.50 ? Math.sin(f[holdK] * 18) * 0.040 : 0;
       f[liftK] = Math.sin(clamp(u, 0, 1) * Math.PI * 0.66) * 0.46 + tremble;
       f[posK].y = Math.max(p.position.y, footFlY) + 0.08 + Math.max(0.05, f[liftK]);
 
-      // ¡Física de flamenco en una pata! Cuanto más tiempo dejás el pie arriba, más te tambaleás hacia ese lado!
-      const hangPenalty = f[holdK] > 0.46 ? (f[holdK] - 0.46) * 6.8 : 0;
-      b.vSide += (sgn * (1.85 + hangPenalty) + Math.sin(p.time * 10 + b.wobblePhase) * 1.15) * instab * dt;
-      if (leanF) b.vFwd += 1.4 * dt;
+      // ¡Física de flamenco en una pata! Bamboleo gracioso si dejás el pie arriba demasiado tiempo (>0.75s)
+      const hangPenalty = f[holdK] > 0.75 ? (f[holdK] - 0.75) * 3.2 : 0;
+      b.vSide += (sgn * (0.95 + hangPenalty) + Math.sin(p.time * 9 + b.wobblePhase) * 0.68) * instab * dt;
+      if (leanF) b.vFwd += 0.85 * dt;
 
-      // Plantar el pie cuando soltás la tecla (o auto-apoyo torpe si lo dejaste colgado > 0.92s)
-      if (justReleased || !held || f[holdK] > 0.92) {
-        const autoDrop = f[holdK] > 0.92;
+      // Plantar el pie cuando soltás la tecla (o auto-apoyo si lo dejaste colgado > 1.25s)
+      if (justReleased || !held || f[holdK] > 1.25) {
+        const autoDrop = f[holdK] > 1.25;
         f[airK] = false;
         f[liftK] = 0;
         f[posK].y = getFloorInfoAt(f[posK].x, f[posK].z, p.position.y + 0.42).y + 0.08;
         f.lastPlanted = footTag;
-        f.stompDrop = autoDrop ? 0.13 : 0.085;
+        f.stompDrop = autoDrop ? 0.11 : 0.075;
 
         // Impulso físico real hacia el nuevo pie apoyado!
         const dxStep = f[posK].x - p.position.x;
         const dzStep = f[posK].z - p.position.z;
         const stepLen = Math.hypot(dxStep, dzStep);
         const goodStride = clamp(stepLen / 0.85, 0.35, 1.35);
-        const pushSpd = (leanF ? 5.6 : 4.5) * goodStride * (p.carry >= 0 ? 0.72 : 1.0);
+        const pushSpd = (leanF ? 5.8 : 4.6) * goodStride * (p.carry >= 0 ? 0.76 : 1.0);
         if (stepLen > 0.08) {
           p.velocity.x = p.velocity.x * 0.35 + (dxStep / stepLen) * pushSpd * 0.65;
           p.velocity.z = p.velocity.z * 0.35 + (dzStep / stepLen) * pushSpd * 0.65;
         }
 
-        // Apoyar el pie en el lado hacia el que te estabas cayendo ATRAPA la caída y salva tu equilibrio!
-        if (b.leanSide * sgn > -0.05) {
-          b.leanSide *= 0.38;
-          b.vSide *= 0.22;
+        // Apoyar el pie ATRAPA la caída y salva tu equilibrio limpiamente!
+        if (b.leanSide * sgn > -0.10) {
+          b.leanSide *= 0.24;
+          b.vSide *= 0.15;
         } else {
-          // Apoyaste el pie del lado equivocado mientras caías al otro -> rebote lateral!
-          b.vSide += -sgn * 0.65;
+          b.leanSide *= 0.56;
+          b.vSide *= 0.35;
         }
-        if (leanB && b.leanFwd > 0) { b.leanFwd *= 0.45; b.vFwd *= 0.30; }
-        else if (!leanB && b.leanFwd > 0.15) { b.leanFwd *= 0.50; b.vFwd *= 0.32; }
-        if (autoDrop) { b.vSide += sgn * 1.4; }
+        if (leanB && b.leanFwd > 0) { b.leanFwd *= 0.34; b.vFwd *= 0.22; }
+        else if (!leanB && b.leanFwd > 0.12) { b.leanFwd *= 0.38; b.vFwd *= 0.24; }
+        if (autoDrop) { b.vSide += sgn * 0.75; }
 
         // Huella física de sandalia en la arena + detección de RESBALÓN EN LA SANGRE!
         const hardStomp = leanF || autoDrop || stepLen > 0.72;
@@ -2852,35 +2857,37 @@ function stepManualFootwork(p, input, dt, camYaw) {
           if (typeof players !== 'undefined' && p === players[me]) footstepSfx(hardStomp, armLeft, bloody);
           else if (typeof players !== 'undefined' && players[me] && p.position.distanceTo(players[me].position) < 10) footstepSfx(hardStomp, Math.floor(armLeft * 0.6), bloody, 0.48);
         }
-        if (bloody && (hardStomp || Math.abs(b.leanSide) > 0.20 || Math.abs(b.leanFwd) > 0.24) && Math.random() < 0.52) {
-          // ¡RESBALÓN EN LA SANGRE! El pie patina y te desestabiliza brutalmente!
-          f.slipT = 0.55;
+        if (bloody && (hardStomp || Math.abs(b.leanSide) > 0.32 || Math.abs(b.leanFwd) > 0.36) && Math.random() < 0.24) {
+          // ¡RESBALÓN EN LA SANGRE! Patinada graciosa que te hace tambalear pero podés salvarla con A/D!
+          f.slipT = 0.48;
           const slipDir = (Math.random() < 0.5 ? -1 : 1);
-          f[posK].x += sf * 0.34 + lx * slipDir * 0.26;
-          f[posK].z += cf * 0.34 + lz * slipDir * 0.26;
-          b.vSide += slipDir * 2.95;
-          b.vFwd -= 1.85;
+          f[posK].x += sf * 0.26 + lx * slipDir * 0.20;
+          f[posK].z += cf * 0.26 + lz * slipDir * 0.20;
+          b.vSide += slipDir * 1.65;
+          b.vFwd -= 1.05;
           if (typeof stampFootprint === 'function') stampFootprint(p, sgn, true, true, f[posK].x, f[posK].z);
-          if (typeof slipSfx === 'function') slipSfx();
+          if (typeof fx === 'function') fx('slip', f[posK].x, p.position.y, f[posK].z);
+          else if (typeof slipSfx === 'function') slipSfx();
           if (typeof players !== 'undefined' && p === players[me] && typeof $ === 'function') {
-            $('move').textContent = '¡RESBALÓN EN LA SANGRE!'; moveT = 0.95;
+            $('move').textContent = '¡RESBALÓN EN LA SANGRE!'; moveT = 0.85;
           }
         }
-        // 1) ¡CHARCO DE ACEITE DE OLIVA! Patinaje total sin fricción al pisar aceite!
+        // 1) ¡CHARCO DE ACEITE DE OLIVA! Patinaje gracioso que exige A/D para no caerte!
         if (typeof arenaHazards !== 'undefined' && arenaHazards.oilPools) {
           const inOil = arenaHazards.oilPools.find((op) => Math.hypot(op.x - f[posK].x, op.z - f[posK].z) < op.r);
           if (inOil) {
-            f.slipT = 0.72;
+            f.slipT = 0.62;
             const sDir = Math.sign(b.leanSide || (Math.random() < 0.5 ? -1 : 1));
-            f[posK].x += sf * 0.48 + lx * sDir * 0.38;
-            f[posK].z += cf * 0.48 + lz * sDir * 0.38;
-            p.velocity.x += sf * 3.8 + lx * sDir * 2.8;
-            p.velocity.z += cf * 3.8 + lz * sDir * 2.8;
-            b.vSide += sDir * 3.35;
-            b.vFwd -= 2.25;
-            if (typeof slipSfx === 'function') slipSfx();
+            f[posK].x += sf * 0.38 + lx * sDir * 0.28;
+            f[posK].z += cf * 0.38 + lz * sDir * 0.28;
+            p.velocity.x += sf * 3.2 + lx * sDir * 2.2;
+            p.velocity.z += cf * 3.2 + lz * sDir * 2.2;
+            b.vSide += sDir * 2.15;
+            b.vFwd -= 1.35;
+            if (typeof fx === 'function') fx('slip', f[posK].x, p.position.y, f[posK].z);
+            else if (typeof slipSfx === 'function') slipSfx();
             if (typeof players !== 'undefined' && p === players[me] && typeof $ === 'function') {
-              $('move').textContent = '¡ACEITE DE OLIVA! ¡PATINANDO!'; moveT = 0.95;
+              $('move').textContent = '¡ACEITE DE OLIVA! ¡PATINANDO!'; moveT = 0.90;
             } else if (typeof players !== 'undefined' && p !== players[me] && typeof addCrowdFavor === 'function') {
               addCrowdFavor(10, '¡EL RIVAL PATINA EN ACEITE!');
             }
@@ -2913,7 +2920,7 @@ function stepManualFootwork(p, input, dt, camYaw) {
             if (la.mesh.position.y > 0.25) continue;
             if (Math.hypot(la.mesh.position.x - f[posK].x, la.mesh.position.z - f[posK].z) < 0.36) {
               la.vel.set(sf * 5.5 + (Math.random() - 0.5) * 3, 3.2, cf * 5.5 + (Math.random() - 0.5) * 3);
-              b.vFwd += 2.25; b.vSide += sgn * 1.95;
+              b.vFwd += 1.15; b.vSide += sgn * 0.95;
               if (typeof clang === 'function') clang(0.65);
               if (typeof players !== 'undefined' && p === players[me] && typeof $ === 'function') {
                 $('move').textContent = '¡TROPEZASTE CON UN ESCOMBRO!'; moveT = 0.85;
@@ -2929,32 +2936,31 @@ function stepManualFootwork(p, input, dt, camYaw) {
   handleFoot(true, stepL);
   handleFoot(false, stepR);
 
-  // Física de péndulo invertido del Centro de Masa (CoM)
+  // Física de péndulo invertido del Centro de Masa (CoM) — bamboleo gracioso estilo Human Fall Flat sin caerte cada dos pasos!
   const bothPlanted = !f.lAir && !f.rAir;
   // ¡BORRACHO DE VINO ROMANO! Bamboleo etílico gracioso constante (pero pegás +40% más fuerte!)
   if ((p.drunkT || 0) > 0) {
-    b.vSide += Math.sin(p.time * 3.8 + b.wobblePhase) * 2.35 * dt;
-    b.vFwd  += Math.cos(p.time * 2.9 + b.wobblePhase) * 1.45 * dt;
+    b.vSide += Math.sin(p.time * 3.8 + b.wobblePhase) * 1.65 * dt;
+    b.vFwd  += Math.cos(p.time * 2.9 + b.wobblePhase) * 1.05 * dt;
   }
   if (bothPlanted) {
-    // Con los dos pies en la arena, si estás cerca del centro recuperás equilibrio; si te pasaste de ángulo (>0.48), ¡la gravedad te vence!
-    const gravSide = Math.abs(b.leanSide) > 0.48 ? Math.sign(b.leanSide) * (Math.abs(b.leanSide) - 0.44) * 5.2 * instab : -b.leanSide * 4.4;
-    const gravFwd  = Math.abs(b.leanFwd) > 0.50 ? Math.sign(b.leanFwd) * (Math.abs(b.leanFwd) - 0.46) * 5.2 * instab : -b.leanFwd * 4.2;
+    // Con ambos pies apoyados, recuperás el equilibrio de forma sólida (solo te volcás si ya venías muy pasado > 0.78!)
+    const gravSide = Math.abs(b.leanSide) > 0.78 ? Math.sign(b.leanSide) * (Math.abs(b.leanSide) - 0.72) * 2.6 * instab : -b.leanSide * 5.8;
+    const gravFwd  = Math.abs(b.leanFwd) > 0.80 ? Math.sign(b.leanFwd) * (Math.abs(b.leanFwd) - 0.74) * 2.6 * instab : -b.leanFwd * 5.5;
     b.vSide += gravSide * dt;
     b.vFwd  += gravFwd * dt;
-    // Pequeño bamboleo vivo constante cuando cargás un barril pesado o estás mareado
-    if (p.carry >= 0) b.vSide += Math.sin(p.time * 4.8 + b.wobblePhase) * 1.15 * dt;
+    if (p.carry >= 0) b.vSide += Math.sin(p.time * 4.8 + b.wobblePhase) * 0.65 * dt;
   } else {
-    // En 1 pie la gravedad amplifica cualquier inclinación
-    b.vSide += Math.sin(b.leanSide) * 3.4 * instab * dt;
-    b.vFwd  += Math.sin(b.leanFwd) * 3.1 * instab * dt;
+    // En 1 pie te tambaleás y hacés molinetes con los brazos, pero tenés tiempo real de plantar el pie!
+    b.vSide += Math.sin(b.leanSide) * 1.65 * instab * dt;
+    b.vFwd  += Math.sin(b.leanFwd) * 1.50 * instab * dt;
   }
 
   // Amortiguación natural + integración del péndulo
-  const bDamp = Math.exp(-(bothPlanted ? 4.4 : 2.3) * dt);
+  const bDamp = Math.exp(-(bothPlanted ? 5.4 : 3.1) * dt);
   b.vSide *= bDamp; b.vFwd *= bDamp;
-  b.leanSide = clamp(b.leanSide + b.vSide * dt, -1.25, 1.25);
-  b.leanFwd  = clamp(b.leanFwd  + b.vFwd  * dt, -1.25, 1.25);
+  b.leanSide = clamp(b.leanSide + b.vSide * dt, -1.45, 1.45);
+  b.leanFwd  = clamp(b.leanFwd  + b.vFwd  * dt, -1.45, 1.45);
 
   // Aceleración sutil por inclinación + arrastre hacia el punto medio entre ambos pies apoyados
   _fwMid.copy(f.lPos).add(f.rPos).multiplyScalar(0.5);
@@ -2970,7 +2976,7 @@ function stepManualFootwork(p, input, dt, camYaw) {
   const flNow = getFloorInfoAt(p.position.x, p.position.z, p.position.y + 0.35);
   if (p.onGround && (flNow.slopeX || flNow.slopeZ)) {
     const slopeFwd = flNow.slopeX * sf + flNow.slopeZ * cf;
-    b.vFwd += (slopeFwd > 0 ? -slopeFwd * 2.1 : -slopeFwd * 3.2) * dt;
+    b.vFwd += (slopeFwd > 0 ? -slopeFwd * 1.4 : -slopeFwd * 2.1) * dt;
   }
 
   // Integrar posición + gravedad vertical 3D real (caer de puentes, rampas y torres!)
@@ -2986,16 +2992,16 @@ function stepManualFootwork(p, input, dt, camYaw) {
     p.velocity.y = 0;
     const wasAir = !p.onGround;
     p.onGround = true;
-    if (wasAir && hitSpd > 4.2) {
-      // Aterrizaje pesado con armadura: bamboleo real (y si caíste de una torre alta > 9.0 -> ¡AL PISO!)
-      f.stompDrop = clamp(hitSpd * 0.02, 0.06, 0.16);
-      b.vSide += (Math.random() < 0.5 ? -1 : 1) * clamp(hitSpd * 0.24, 0.8, 2.4);
-      b.vFwd += clamp(hitSpd * 0.18, 0.6, 1.9);
+    if (wasAir && hitSpd > 6.8) {
+      // Aterrizaje pesado con armadura desde altura (un saltito común con Espacio aterriza limpio sin tirarte!)
+      f.stompDrop = clamp(hitSpd * 0.015, 0.06, 0.15);
+      b.vSide += (Math.random() < 0.5 ? -1 : 1) * clamp((hitSpd - 5.0) * 0.22, 0.45, 1.5);
+      b.vFwd += clamp((hitSpd - 5.0) * 0.16, 0.35, 1.2);
       if (typeof thud === 'function') thud(0.58, 170);
       if (typeof puff === 'function') puff(p.position.x, flNext.y + 0.08, p.position.z, 0xd0b78a, 0.55, 0.58);
-      if (hitSpd > 9.0) {
+      if (hitSpd > 11.8) {
         p.hp = Math.max(1, p.hp - 10);
-        tripGladiator(p, sf, cf, '¡CAÍDA DESDE LO ALTO!');
+        tripGladiator(p, sf, cf, '¡CAÍDA DESDE LO ALTO!', true);
       }
     }
   } else if (p.position.y > flNext.y + 0.08) {
@@ -3011,19 +3017,19 @@ function stepManualFootwork(p, input, dt, camYaw) {
       if (d > 0.92) {
         fp.x = p.position.x + (dx / d) * 0.92;
         fp.z = p.position.z + (dz / d) * 0.92;
-        b.vSide += -sgn * 0.85 * dt;
+        b.vSide += -sgn * 0.52 * dt;
       }
       const sideProj = dx * lx + dz * lz;
       if (sideProj * sgn < -0.14) {
         fp.x += lx * sgn * 0.08; fp.z += lz * sgn * 0.08;
-        b.vSide += sgn * 2.2 * dt;
+        b.vSide += sgn * 1.25 * dt;
       }
       const fY = getFloorInfoAt(fp.x, fp.z, p.position.y + 0.42).y;
       fp.y = fY + 0.08;
       // Si apoyaste un pie en el vacío del borde del puente/estrado -> te tironea hacia el abismo!
       if (p.onGround && fY < p.position.y - 0.35) {
-        b.vSide += sgn * 3.8 * dt;
-        b.vFwd += 1.5 * dt;
+        b.vSide += sgn * 2.1 * dt;
+        b.vFwd += 0.7 * dt;
       }
     } else if (d > 1.02) {
       fp.x = p.position.x + (dx / d) * 1.02;
@@ -3031,24 +3037,24 @@ function stepManualFootwork(p, input, dt, camYaw) {
     }
   }
 
-  // Chequear si los dos pies están súper abiertos (split!) -> inestabilidad extra
+  // Chequear si los dos pies están súper abiertos (split!) -> leve inestabilidad extra
   const footSpan = Math.hypot(f.lPos.x - f.rPos.x, f.lPos.z - f.rPos.z);
-  if (bothPlanted && footSpan > 1.24) {
-    b.vFwd += Math.sign(b.leanFwd || 1) * 1.8 * dt;
+  if (bothPlanted && footSpan > 1.32) {
+    b.vFwd += Math.sign(b.leanFwd || 1) * 1.05 * dt;
   }
 
-  // ¡LÍMITE DE CAÍDA! Si la inclinación supera el umbral -> ¡TROPEZÓN Y AL PISO!
-  const tiltMag = Math.hypot(b.leanFwd * 1.06, b.leanSide);
-  if (tiltMag > 0.94 && p.onGround) {
+  // ¡LÍMITE DE CAÍDA! Solo te caés al piso si realmente perdiste todo el equilibrio (tiltMag > 1.30) y no tenés inmunidad recién levantado!
+  const tiltMag = Math.hypot(b.leanFwd * 1.02, b.leanSide);
+  if (tiltMag > 1.30 && p.onGround && !(p.noDown > 0)) {
     const fdx = sf * b.leanFwd + lx * b.leanSide;
     const fdz = cf * b.leanFwd + lz * b.leanSide;
-    const reason = f.slipT > 0 ? '¡RESBALÓN EN LA SANGRE!'
+    const reason = f.slipT > 0 ? '¡RESBALÓN EN LA ARENA!'
       : p.carry >= 0 ? '¡EL PESO DEL BARRIL TE TIRÓ!'
-      : b.leanFwd > 0.72 ? '¡CAÍSTE DE CARA A LA ARENA!'
-      : b.leanFwd < -0.70 ? '¡DE ESPALDAS AL PISO!'
+      : b.leanFwd > 0.92 ? '¡CAÍSTE DE CARA A LA ARENA!'
+      : b.leanFwd < -0.90 ? '¡DE ESPALDAS AL PISO!'
       : (f.badL > 0 || f.badR > 0) ? '¡TE ENREDASTE LOS PIES!'
       : '¡PERDISTE EL EQUILIBRIO!';
-    tripGladiator(p, fdx, fdz, reason);
+    tripGladiator(p, fdx, fdz, reason, false);
   }
   return true;
 }
@@ -3096,15 +3102,15 @@ function updateStepHud(p) {
     fr.textContent = f.rAir ? '[D] EN EL AIRE' : '[D] PIE DER.';
     fr.className = 'foot-btn' + (f.badR > 0 ? ' bad' : f.rAir ? ' air' : f.lastPlanted === 'L' ? ' next' : '');
   }
-  const tilt = Math.hypot(b.leanFwd * 1.06, b.leanSide);
-  const danger = tilt > 0.56;
+  const tilt = Math.hypot(b.leanFwd * 1.02, b.leanSide);
+  const danger = tilt > 0.82;
   if (bw) bw.classList.toggle('danger', danger);
   // Posición del péndulo visual (b.leanSide > 0 = inclinándose a la IZQUIERDA -> izquierda en barra!)
-  const pct = clamp(50 - b.leanSide * 48, 6, 94);
+  const pct = clamp(50 - b.leanSide * 36, 6, 94);
   if (bd) bd.style.left = pct.toFixed(1) + '%';
   if (bl) {
     bl.textContent = danger
-      ? (b.leanFwd > 0.55 ? '¡CAÉS ADELANTE! (S)' : b.leanFwd < -0.55 ? '¡CAÉS ATRÁS! (W)' : b.leanSide > 0 ? '¡APOYÁ PIE IZQ. (A)!' : '¡APOYÁ PIE DER. (D)!')
+      ? (b.leanFwd > 0.72 ? '¡CAÉS ADELANTE! (S)' : b.leanFwd < -0.70 ? '¡CAÉS ATRÁS! (W)' : b.leanSide > 0 ? '¡APOYÁ PIE IZQ. (A)!' : '¡APOYÁ PIE DER. (D)!')
       : p.carry >= 0 ? 'BARRIL PESADO · ¡CUIDADO!' : 'EQUILIBRIO';
   }
   if (sub) {
@@ -5985,8 +5991,24 @@ function playFx(k, x, y, z) {
   if (k === 'shield_block') { shieldThunk(1.1); metalSparks(pt, up, 12, 0.95); splinters(scene, x, z, true); shake = Math.max(shake, 0.18); }
   if (k === 'heavy') { fleshCut(1.35); gruntSfx(0.88, true); shake = Math.max(shake, 0.34); }
   if (k === 'break') { splinters(scene, x, z); thud(1, 900); armorHit(); shake = Math.max(shake, 0.3); }
+  if (k === 'explode') { spawnExplosionVisual(x, z); }
+  if (k === 'smash') { spawnBarrelSmashVisual(x, z); }
+  if (k === 'punch') { bloodSpray(pt, up, 14, 0.92); fleshCut(0.95); thud(0.84, 210); gruntSfx(0.92, true); shake = Math.max(shake, 0.16); }
+  if (k === 'trip') { bodyFallSfx(); tripSfx(); for (let n = 0; n < 3; n++) puff(x + (Math.random() - 0.5) * 0.65, y + 0.14, z + (Math.random() - 0.5) * 0.65, 0xcab084, 0.56, 0.62); }
+  if (k === 'slip') { slipSfx(); }
+  if (k === 'spike_warn') { if (mode) chainRattleSfx(); }
+  if (k === 'spike_slam') { if (mode) spikeSlamSfx(); for (let n = 0; n < 5; n++) { const a = n * (TAU / 5); puff(x + Math.cos(a) * 0.72, 0.14, z + Math.sin(a) * 0.72, 0xc9b086, 0.60, 0.62); } metalSparks(new THREE.Vector3(x, 0.10, z), up, 10, 0.85, 0xffcc80); }
+  if (k === 'brazier') { metalSparks(new THREE.Vector3(x, 1.15, z), up, 24, 1.30, 0xff7a1e); clang(1.08); fireWhooshSfx(); shake = Math.max(shake, 0.24); }
+  if (k === 'fire_whoosh') { fireWhooshSfx(); }
+  if (k === 'log_horn') { romanHornSfx(); }
+  if (k === 'quake') { thud(1.2, 72); crowdRoarSfx(0.95); }
+  if (k === 'crown_win') { romanHornSfx(); crowdRoarSfx(1.45); }
 }
-function fx(k, x, y, z) { playFx(k, x, y, z); fxLog.push([++fxId, k, x, y, z]); if (fxLog.length > 8) fxLog.shift(); }
+function fx(k, x, y, z) {
+  playFx(k, x, y, z);
+  fxLog.push([++fxId, k, Math.round((x || 0) * 100) / 100, Math.round((y || 0) * 100) / 100, Math.round((z || 0) * 100) / 100]);
+  if (fxLog.length > 24) fxLog.shift();
+}
 let _charredWoodMat = null;
 const barrelLootDrops = [];
 const BARREL_WEAPON_POOL = ['sword_2handed', 'axe_2handed', 'hammer', 'spear', 'dual', 'longsword', 'mace', 'axe_1handed', 'dagger', 'torch', 'shield'];
@@ -6044,13 +6066,16 @@ function updateBarrelLoot(dt) {
     }
   }
 }
+function spawnBarrelSmashVisual(ox, oz) {
+  splinters(scene, ox, oz, false);
+  barrelSmashSfx();
+  shake = Math.max(shake, 0.24);
+  for (let k = 0; k < 3; k++) puff(ox + (Math.random() - 0.5) * 0.55, 0.45 + k * 0.20, oz + (Math.random() - 0.5) * 0.55, 0xc9ae82, 0.78, 0.90);
+}
 function smash(o) {
   if (!o || o.r < 0) return;
   o.r = -1; o.held = false; o.vx = o.vz = 0;
-  splinters(scene, o.x, o.z, false);
-  barrelSmashSfx();
-  shake = Math.max(shake, 0.24);
-  for (let k = 0; k < 3; k++) puff(o.x + (Math.random() - 0.5) * 0.55, 0.45 + k * 0.20, o.z + (Math.random() - 0.5) * 0.55, 0xc9ae82, 0.78, 0.90);
+  fx('smash', o.x, 0, o.z);
   if (o.barrel && !red.includes(o)) spawnBarrelWeaponLoot(o);
 }
 const waves = [];
@@ -6261,11 +6286,7 @@ function updateExplosions(dt, t) {
   }
 }
 
-function explode(o) {
-  if (!o || o.r < 0) return;
-  const ox = o.x, oz = o.z;
-  o.r = -1; o.held = false; o.vx = o.vz = 0;
-
+function spawnExplosionVisual(ox, oz) {
   // 1) Audio cinematográfico + destello de cámara + luz explosiva
   explosionSfx();
   flashImpactLight(ox, 1.35, oz, 0xffd27a, 54);
@@ -6292,11 +6313,11 @@ function explode(o) {
     [-0.45, 0.08, -0.58, 1.22, 1.40, 1.12, 1.20, 1.4],
   ];
   for (let i = 0; i < fbSpecs.length; i++) {
-    const [fx, fy, fz, w, h, growX, growY, rise] = fbSpecs[i];
+    const [fxP, fy, fz, w, h, growX, growY, rise] = fbSpecs[i];
     const fm = createFlameCluster(1.0, 1.0, Math.random() * 50 + i * 7.3, 3, 2.1);
-    fm.position.set(fx * 0.35, fy, fz * 0.35);
+    fm.position.set(fxP * 0.35, fy, fz * 0.35);
     g.add(fm);
-    fireballs.push({ mesh: fm, ox: fx, oy: fy, oz: fz, w, h, growX, growY, rise });
+    fireballs.push({ mesh: fm, ox: fxP, oy: fy, oz: fz, w, h, growX, growY, rise });
   }
   scene.add(g);
   explosions.push({ group: g, core, shock, fireballs, ox, oz, t: 0, dur: 1.42 });
@@ -6345,16 +6366,25 @@ function explode(o) {
     if (looseArmor.length > 52) scene.remove(looseArmor.shift().mesh);
   }
 
-  // 5) 48 chispas/brasas ardientes + cráter persistente de fuego griego!
+  // 5) 48 chispas/brasas ardientes
   metalSparks(new THREE.Vector3(ox, 0.75, oz), new THREE.Vector3(0, 1.4, 0), 28, 2.2, 0xffa838);
   metalSparks(new THREE.Vector3(ox, 0.55, oz), new THREE.Vector3(0, 1.1, 0), 20, 1.85, 0xff5212);
+  shake = Math.max(shake, 0.62);
+}
+
+function explode(o) {
+  if (!o || o.r < 0) return;
+  const ox = o.x, oz = o.z;
+  o.r = -1; o.held = false; o.vx = o.vz = 0;
+
+  // Visuales + audio sincronizados en Host y Cliente!
+  fx('explode', ox, 0, oz);
   if (typeof spawnFirePool === 'function') spawnFirePool(ox, oz, o.from || null);
   if (typeof checkBrazierImpact === 'function') checkBrazierImpact(ox, oz, 0, 0, o.from || null);
 
-  // 6) Onda expansiva física sobre gladiadores + armadura + reacción en cadena sobre barriles cercanos!
+  // Onda expansiva física sobre gladiadores + armadura + reacción en cadena sobre barriles cercanos!
   freeze = Math.max(freeze, 0.075);
   slowMoT = Math.max(slowMoT, 0.24);
-  shake = Math.max(shake, 0.62);
   for (const p of players) {
     if (p.hp <= 0) continue;
     const dx = p.position.x - ox, dz = p.position.z - oz, d = Math.hypot(dx, dz) || 1;
@@ -6402,7 +6432,35 @@ function equip(p, key) {
   if (typeof syncRealWeapon === 'function') syncRealWeapon(p);
 }
 
-let mode = null, me = 0, conn = null, peer = null, remote = {}, over = 0, spawnT = 0, sent = 0;
+let mode = null, me = 0, conn = null, peer = null, remote = { yaw: Math.PI, lock: false, aimY: 0.15 }, over = 0, spawnT = 0, sent = 0, sentIn = 0, lastInSig = '', connectTimer = null;
+const netSeq = { pL: 0, pR: 0, dash: 0, kick: 0, toss: 0 };
+let remoteSeenSeq = { pL: 0, pR: 0, dash: 0, kick: 0, toss: 0 };
+let netRoundId = 0, clientRoundId = -1, netWinId = 0, clientWinId = 0, netWinTeam = -1, netWinKind = '';
+let netBannerId = 0, clientBannerId = 0, netBanner = [0, ''];
+function netBroadcast(text) {
+  netBanner = [++netBannerId, text];
+  $('move').textContent = text;
+  moveT = 1.85;
+}
+function consumeRemoteInput(raw) {
+  if (!raw || typeof raw !== 'object') return { yaw: Math.PI, lock: false, aimX: 0, aimY: 0.15 };
+  const sq = raw.seq;
+  let punchL = !!raw.punchL, punchR = !!raw.punchR, dash = !!raw.dash, kick = !!raw.kick, toss = !!raw.toss;
+  if (sq) {
+    punchL = (sq.pL || 0) > remoteSeenSeq.pL; if (punchL) remoteSeenSeq.pL = sq.pL;
+    punchR = (sq.pR || 0) > remoteSeenSeq.pR; if (punchR) remoteSeenSeq.pR = sq.pR;
+    dash   = (sq.dash || 0) > remoteSeenSeq.dash; if (dash) remoteSeenSeq.dash = sq.dash;
+    kick   = (sq.kick || 0) > remoteSeenSeq.kick; if (kick) remoteSeenSeq.kick = sq.kick;
+    toss   = (sq.toss || 0) > remoteSeenSeq.toss; if (toss) remoteSeenSeq.toss = sq.toss;
+  }
+  return {
+    ...raw,
+    punchL, punchR, dash, kick, toss,
+    yaw: typeof raw.yaw === 'number' && Number.isFinite(raw.yaw) ? raw.yaw : Math.PI,
+    aimX: typeof raw.aimX === 'number' ? raw.aimX : 0,
+    aimY: typeof raw.aimY === 'number' ? raw.aimY : 0.15,
+  };
+}
 const score = [0, 0];
 const keys = new Set();
 let hitAt = -1e9, thrustAt = -1e9, spinAt = -1e9, parryAt = -1e9, punchLAt = -1e9, punchRAt = -1e9, rmbDownAt = -1e9, freeze = 0, slowMoT = 0, lockOn = false;
@@ -6559,7 +6617,7 @@ function reset() {
   flyers.length = 0; if (!keepBlood) clearDecals();
   if (typeof resetArenaHazards === 'function') resetArenaHazards();
   if (typeof resetCrowdFavor === 'function') resetCrowdFavor();
-  pickups.clear(); over = 0; spawnT = 0;
+  pickups.clear(); over = 0; spawnT = 0; netWinTeam = -1; netWinKind = ''; netRoundId++;
   if (rd) return;
   if (patio) {
     // PREMIOS ARRIBA DE LAS PAREDES Y EN LA CUMBRE (¡trepá para ganar armas pesadas y reventar al rival!)
@@ -6595,6 +6653,7 @@ function readInput() {
   const crouch = !!h('ControlLeft', 'ControlRight');
   // Apuntar altura de agarre/escalada según pitch vertical de la cámara libre (mirás arriba -> alcanzás bordes altos!)
   const camAimY = clamp((0.32 - (orbit?.pitch ?? 0.25)) * 2.2, -1.2, 1.45);
+  const r3i = (n) => Math.round((n || 0) * 1000) / 1000;
   return {
     forward: h('KeyW', 'ArrowUp'), back: h('KeyS', 'ArrowDown'), left: h('KeyA', 'ArrowLeft'), right: h('KeyD', 'ArrowRight'),
     stepL: !!h('KeyA', 'ArrowLeft'), stepR: !!h('KeyD', 'ArrowRight'), leanFwd: !!h('KeyW', 'ArrowUp'), leanBack: !!h('KeyS', 'ArrowDown'),
@@ -6603,8 +6662,9 @@ function readInput() {
     atk: false, spin: false, freeSwing: false, look: mine,
     kick: nowMs - kickAt < 260, heavy: false, toss: nowMs - throwAt < 240,
     block: false, fencingThrust: false, thrust: false, thrustAmt: 0, thrustStep: false,
-    aimX: swordCtrl.aimX, aimY: lockOn ? swordCtrl.aimY : camAimY,
-    lock: lockOn, pick: !!h('KeyF'), yaw: orbit.yaw,
+    aimX: r3i(swordCtrl.aimX), aimY: r3i(lockOn ? swordCtrl.aimY : camAimY),
+    lock: lockOn, pick: !!h('KeyF'), yaw: r3i(orbit.yaw),
+    seq: { pL: netSeq.pL, pR: netSeq.pR, dash: netSeq.dash, kick: netSeq.kick, toss: netSeq.toss },
   };
 }
 const newAI = () => ({ seen: 0, plan: null, t: 0, wait: 0, lastHp: MAX_HP, retreatT: 0, telegraphT: 0, feintT: 0, strafeDir: 1, strafeT: 0, guardPhase: 0, comboLeft: 0, counterReady: false, botT: 0.7, stepFoot: 'L', stepHold: 0, stepGap: 0.16, panicT: 0, clumsyT: 1.5 + Math.random() * 2.5, lanePick: Math.random() < 0.5 ? -1 : 1, punchCd: 0.4, grappleT: 0, jumpCd: 0.8 });
@@ -6838,7 +6898,7 @@ function act(p, o, input, dt, face = o) {
   p.bt = p.parryT > 0 ? 0.02 : p.block ? (p.bt || (input.late ? 0.3 : 0)) + dt : 0;
   p.crouch = !!input.crouch && p.onGround && p.sw <= 0 && p.stun <= 0;
   if (p.en < 5) input = { ...input, sprint: false };
-  p.update(dt, input, input.yaw ?? 0);
+  p.update(dt, input, typeof input.yaw === 'number' ? input.yaw : Math.PI);
   p.dashCd = Math.max(0, (p.dashCd || 0) - dt);
   p.evadeT = 0; // ¡Adiós dash ninja invulnerable! Ahora ESPACIO = SALTO TORPE o ZAMBULLIDA DE PANZA (W + Espacio)!
   const climbingNow = !!(p.hands && (p.hands.L.grabType === 'ledge' || p.hands.R.grabType === 'ledge'));
@@ -7757,16 +7817,20 @@ function simulate(dt) {
   }
   if (freeze > 0) { freeze -= dt; return; }
   const [a, b] = players;
+  const remIn = mode === 'online' ? consumeRemoteInput(remote) : null;
   applyLook(a, a.fixed || { ...mine });
-  if (mode === 'online') applyLook(b, remote.look || rival);
+  if (mode === 'online' && remIn?.look) applyLook(b, remIn.look);
+  else if (mode === 'online') applyLook(b, rival);
   bladeClashCd = Math.max(0, bladeClashCd - dt);
   for (const p of players) {
     p.noDown -= dt;
     if (p.down > 0) {
-      // ¡Apretar A y D alternados en el piso te ayuda a forcejear y levantarte más rápido!
-      if (p === players[me] && p.foot) {
-        const scL = keys.has('KeyA') || keys.has('ArrowLeft');
-        const scR = keys.has('KeyD') || keys.has('ArrowRight');
+      // ¡Apretar A y D alternados en el piso te ayuda a forcejear y levantarte más rápido (Host Y Cliente online)!
+      const isHostP = p === a;
+      const isRemP = mode === 'online' && p === b;
+      if ((isHostP || isRemP) && p.foot) {
+        const scL = isHostP ? (keys.has('KeyA') || keys.has('ArrowLeft')) : !!remIn?.stepL;
+        const scR = isHostP ? (keys.has('KeyD') || keys.has('ArrowRight')) : !!remIn?.stepR;
         if (scL && !p.foot.prevScrambleL && p.foot.lastScramble !== 'L') {
           p.foot.lastScramble = 'L'; p.down = Math.max(0.02, p.down - 0.16);
           puff(p.position.x, 0.12, p.position.z, 0xcab084, 0.42, 0.45); gruntSfx(1.08, false);
@@ -7778,14 +7842,14 @@ function simulate(dt) {
         p.foot.prevScrambleL = scL; p.foot.prevScrambleR = scR;
       }
       p.down -= dt;
-      if (p.down <= 0) { p.down = 0; p.getUp = p.realActor ? 1.05 : 0.7; p.stun = 0; syncFeetToBody(p, (Math.random() < 0.5 ? -1 : 1) * 0.75); }
+      if (p.down <= 0) { p.down = 0; p.getUp = p.realActor ? 0.92 : 0.65; p.stun = 0; p.noDown = 1.65; syncFeetToBody(p, (Math.random() < 0.5 ? -1 : 1) * 0.22); }
     }
-    else if (p.getUp > 0) { p.getUp = Math.max(0, p.getUp - dt); if (p.getUp <= 0) syncFeetToBody(p, (Math.random() < 0.5 ? -1 : 1) * 0.55); }
+    else if (p.getUp > 0) { p.getUp = Math.max(0, p.getUp - dt); if (p.getUp <= 0) { p.noDown = Math.max(p.noDown || 0, 1.45); syncFeetToBody(p, (Math.random() < 0.5 ? -1 : 1) * 0.18); } }
     if (p.hp <= 0) { if (!p.dead) die(p); continue; }
     p.dead = false;
     const face = pickFoe(p);
     const floored = p.down > 0 || p.getUp > 0;
-    const input = floored ? {} : p === a ? readInput() : mode === 'online' ? remote : botInput(dt, p, face);
+    const input = floored ? {} : p === a ? readInput() : mode === 'online' ? remIn : botInput(dt, p, face);
     if (floored) { p.sw = 0; p.swingActive = p.block = p.thrusting = false; p.velocity.set(0, 0, 0); p.stun -= dt; p.cd -= dt; p.staggerT = 0; slide(p, dt); continue; }
     act(p, hitTarget(p, face), input, dt, face);
   }
@@ -7816,7 +7880,7 @@ function simulate(dt) {
         p._planchazoCd = 1.4;
         const fromHigh = p.position.y > q.position.y + 0.55;
         q.hp -= fromHigh ? 34 : divingHit ? 26 : 20;
-        tripGladiator(q, dx || Math.sin(p.facing), dz || Math.cos(p.facing), fromHigh ? '¡PLANCHAZO DESDE LA TORRE!' : q === players[me] ? '¡TE COMISTE UN PLANCHAZO!' : '¡PLANCHAZO VOLADOR!');
+        tripGladiator(q, dx || Math.sin(p.facing), dz || Math.cos(p.facing), fromHigh ? '¡PLANCHAZO DESDE LA TORRE!' : q === players[me] ? '¡TE COMISTE UN PLANCHAZO!' : '¡PLANCHAZO VOLADOR!', true);
         armorHit(); bodyFallSfx(); shake = Math.max(shake, 0.36); freeze = Math.max(freeze, 0.06);
         if (p === players[me] && typeof addCrowdFavor === 'function') { addCrowdFavor(fromHigh ? 30 : 24, fromHigh ? '¡PLANCHAZO DESDE LA TORRE!' : '¡PLANCHAZO VOLADOR!'); crowdRoarSfx(1.15); }
       }
@@ -7838,6 +7902,7 @@ function simulate(dt) {
   if (teams.size <= 1 || lost) {
     const won = a.hp > 0 || teams.has(a.team);
     score[won ? 0 : 1]++; over = 4;
+    netWinTeam = won ? 0 : 1; netWinKind = 'ko'; netWinId++;
     if (match === 'torneo' && mode === 'bot') {
       if (!won) { announce(`Caíste en la ronda ${round + 1}. Volvés a empezar.`); round = 0; }
       else if (round === ROUNDS.length - 1) { announce('¡CAMPEÓN DEL TORNEO!'); round = 0; }
@@ -7854,26 +7919,420 @@ function die(p) {
   // Conservar p.stuck intacto en el cadáver para que la espada quede visiblemente clavada en el cuerpo caído!
   if (p.carry >= 0) { const o = arena.obstacles[p.carry]; Object.assign(o, { r: o.r0, held: false, y: null }); p.carry = -1; }
 }
+const r2 = (n) => Math.round((n || 0) * 100) / 100;
+const r3 = (n) => Math.round((n || 0) * 1000) / 1000;
 const snapshot = () => ({
-  score, pt: patio, fx: fxLog, fl: flyData(), obs: arena.obstacles.map((o) => [o.x, o.z, o.r, o.y, o.held]), items: pickups.items.map((i) => [i.key, i.x, i.z, i.up]),
-  p: players.map((p) => ({ gu: p.getUp, sg: p.staggerT, pos: p.position.toArray(), v: p.velocity.toArray(), f: p.facing, rz: p.group.rotation.z, g: p.onGround, hp: p.hp, w: p.weapon, sw: p.sw, T: p.T, c: p.combo, bl: p.block, st: p.stun, en: p.en, cr: p.carry, im: p.impact, lk: p.look, k: p.stuck, sh: p.shHp, hx: p.hx, hz: p.hz, dn: p.down, cu: p.crouch, th: p.thrusting, ta: p.thrustAmt, ax: p.hs?.aimX, ay: p.hs?.aimY, sv: p.severed })),
+  rid: netRoundId,
+  score: [score[0], score[1]],
+  pt: patio,
+  ov: over > 0 ? 1 : 0,
+  wt: netWinTeam,
+  wk: netWinKind,
+  wid: netWinId,
+  bm: netBanner,
+  fav: r2(crowdFavor),
+  fx: fxLog,
+  fl: flyData(),
+  obs: arena.obstacles.map((o) => [
+    r2(o.x), r2(o.z), r2(o.r), o.y == null ? null : r2(o.y), o.held ? 1 : 0,
+    r2(o.mesh?.rotation.x), r2(o.mesh?.rotation.y), r2(o.mesh?.rotation.z),
+  ]),
+  items: pickups.items.map((i) => [i.key, r2(i.x), r2(i.z), i.up == null ? null : r2(i.up)]),
+  hz: arenaHazards.built ? {
+    swA: r3(arenaHazards.sweeper?.angle || 0),
+    sp: arenaHazards.spikes.map((s) => [s.state === 'active' ? 2 : s.state === 'warn' ? 1 : 0, r2(s.yNow)]),
+    br: arenaHazards.braziers.map((b) => [b.toppled ? 1 : 0, r2(b.fallK), r2(b.fallYaw)]),
+    fp: arenaHazards.firePools.map((f) => [r2(f.x), r2(f.z), r2(f.life)]),
+    op: arenaHazards.oilPools.map((o) => [r2(o.x), r2(o.z), r2(o.r)]),
+    lg: arenaHazards.rollingLogs.map((l) => [r2(l.x), r2(l.z), l.horiz ? 1 : 0, r2(l.horiz ? l.grp.rotation.z : l.grp.rotation.x)]),
+    qk: arenaHazards.quake.activeT > 0 ? 1 : 0,
+  } : null,
+  p: players.map((p) => ({
+    pos: [r3(p.position.x), r3(p.position.y), r3(p.position.z)],
+    v: [r2(p.velocity.x), r2(p.velocity.y), r2(p.velocity.z)],
+    f: r3(p.facing),
+    rz: r3(p.group.rotation.z),
+    g: p.onGround ? 1 : 0,
+    hp: r2(p.hp),
+    w: p.weapon,
+    sw: r2(p.sw),
+    T: r2(p.T),
+    c: p.combo,
+    as: p.atkStyle || 'right',
+    sy: r2(p.spinYaw || 0),
+    sr: r2(p.spinRoll || 0),
+    bl: p.block ? 1 : 0,
+    st: r2(p.stun),
+    en: r2(p.en),
+    cr: p.carry,
+    lk: p.look,
+    k: p.stuck,
+    sh: p.shHp,
+    hx: r2(p.hx),
+    hz: r2(p.hz),
+    dn: r2(p.down),
+    gu: r2(p.getUp),
+    sg: r2(p.staggerT),
+    cu: p.crouch ? 1 : 0,
+    th: p.thrusting ? 1 : 0,
+    ta: r2(p.thrustAmt),
+    ax: r2(p.hs?.aimX),
+    ay: r2(p.hs?.aimY),
+    sv: p.severed || null,
+    hl: p.realActor?.helmetGroup ? (p.realActor.helmetGroup.visible ? 1 : 0) : 1,
+    dv: r2(p.diveT || 0),
+    pL: r2(p.punchL || 0),
+    pR: r2(p.punchR || 0),
+    ch: r2(p.crownHold || 0),
+    bn: r2(p.burnT || 0),
+    dk: r2(p.drunkT || 0),
+    fy: r2(p.furyT || 0),
+    ft: p.foot ? [
+      r2(p.foot.lPos.x), r2(p.foot.lPos.y), r2(p.foot.lPos.z),
+      r2(p.foot.rPos.x), r2(p.foot.rPos.y), r2(p.foot.rPos.z),
+      p.foot.lAir ? 1 : 0, p.foot.rAir ? 1 : 0, r2(p.foot.lLift), r2(p.foot.rLift),
+      r2(p.foot.stompDrop), p.foot.lastPlanted || 'R', r2(p.foot.badL), r2(p.foot.badR), r2(p.foot.slipT),
+    ] : null,
+    bal: p.bal ? [r3(p.bal.leanFwd), r3(p.bal.leanSide)] : null,
+    hd: p.hands ? [
+      p.hands.L.reaching ? 1 : 0, p.hands.L.grabType || 0,
+      r2(p.hands.L.anchorW.x), r2(p.hands.L.anchorW.y), r2(p.hands.L.anchorW.z),
+      r2(p.hands.L.reachW.x), r2(p.hands.L.reachW.y), r2(p.hands.L.reachW.z),
+      p.hands.R.reaching ? 1 : 0, p.hands.R.grabType || 0,
+      r2(p.hands.R.anchorW.x), r2(p.hands.R.anchorW.y), r2(p.hands.R.anchorW.z),
+      r2(p.hands.R.reachW.x), r2(p.hands.R.reachW.y), r2(p.hands.R.reachW.z),
+      p.hands.liftRival ? 1 : 0,
+    ] : null,
+  })),
 });
-let itemSig = '';
-function applyState(s, dt) {
-  s.p.forEach((q, i) => {
-    const p = players[i];
-    p.position.fromArray(q.pos); p.velocity.fromArray(q.v); p.group.rotation.set(0, q.f, q.rz);
-    applyLook(p, q.lk); Object.assign(p, { onGround: q.g, hp: q.hp, sw: q.sw, T: q.T, combo: q.c, block: q.bl, stun: q.st, en: q.en, carry: q.cr, impact: q.im && new THREE.Vector3().copy(q.im), stuck: q.k, shHp: q.sh, hasShield: q.sh > 0, hx: q.hx, hz: q.hz, getUp: q.gu, staggerT: q.sg, down: q.dn, crouch: q.cu, thrusting: q.th, thrustAmt: q.ta }); equip(p, q.w); p.time += dt; p.animate(dt);
-    if (p.hs && q.ax != null) { p.hs.aimX = q.ax; p.hs.aimY = q.ay; }
-    for (const k of ['head', 'armL', 'armR', 'legL', 'legR']) p.rig[k].visible = !q.sv?.[k];
+let itemSig = '', clientQuake = false, clientSweeperAngle = 0;
+function syncClientHazardsState(hz) {
+  if (!hz) return;
+  if (!arenaHazards.built) initArenaHazards();
+  clientSweeperAngle = hz.swA || 0;
+  clientQuake = !!hz.qk;
+  if (hz.sp && arenaHazards.spikes.length) {
+    hz.sp.forEach(([stCode, yNow], i) => {
+      const s = arenaHazards.spikes[i]; if (!s) return;
+      s.state = stCode === 2 ? 'active' : stCode === 1 ? 'warn' : 'idle';
+      s._netY = yNow;
+    });
+  }
+  if (hz.br && arenaHazards.braziers.length) {
+    hz.br.forEach(([toppled, fallK, fallYaw], i) => {
+      const b = arenaHazards.braziers[i]; if (!b) return;
+      b.toppled = !!toppled; b.fallK = fallK; b.fallYaw = fallYaw;
+      b.fl.visible = !b.toppled;
+      if (b.toppled) {
+        const e = 1 - Math.pow(1 - clamp(fallK, 0, 1), 3);
+        b.group.rotation.set(e * (Math.PI * 0.48), fallYaw, 0, 'YXZ');
+        b.group.position.y = Math.sin(e * Math.PI) * 0.16;
+      } else {
+        b.group.rotation.set(0, 0, 0);
+        b.group.position.y = 0;
+      }
+    });
+  }
+  // Sincronizar charcos de fuego activos
+  const wantFp = hz.fp || [];
+  while (arenaHazards.firePools.length > wantFp.length) {
+    scene.remove(arenaHazards.firePools.pop().group);
+  }
+  wantFp.forEach(([x, z, life], i) => {
+    if (!arenaHazards.firePools[i]) spawnFirePool(x, z, null);
+    const fp = arenaHazards.firePools[i];
+    fp.x = x; fp.z = z; fp.life = life;
+    fp.group.position.set(x, 0, z);
   });
-  state.fl = s.fl;
+  // Sincronizar charcos de aceite activos
+  const wantOp = hz.op || [];
+  while (arenaHazards.oilPools.length > wantOp.length) {
+    scene.remove(arenaHazards.oilPools.pop().mesh);
+  }
+  wantOp.forEach(([x, z, r], i) => {
+    if (!arenaHazards.oilPools[i]) spawnOilPool(x, z, r || 1.85);
+    const op = arenaHazards.oilPools[i];
+    op.x = x; op.z = z; op.r = r;
+    op.mesh.position.set(x, 0.023, z);
+  });
+  // Sincronizar troncos rodantes activos
+  const wantLg = hz.lg || [];
+  while (arenaHazards.rollingLogs.length > wantLg.length) {
+    scene.remove(arenaHazards.rollingLogs.pop().grp);
+  }
+  wantLg.forEach(([x, z, horiz, rot], i) => {
+    let lg = arenaHazards.rollingLogs[i];
+    if (!lg || lg.horiz !== !!horiz) {
+      if (lg) scene.remove(lg.grp);
+      if (!_logWoodMat) {
+        _logWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3e24, roughness: 0.90, metalness: 0.04 });
+        applyPhotoPBR('timber', 2, 1, [_logWoodMat], 1.25);
+        _logIronMat = new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.45, metalness: 0.85 });
+      }
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.55, 12), _logWoodMat);
+      body.castShadow = body.receiveShadow = true;
+      if (horiz) body.rotation.x = Math.PI * 0.5; else body.rotation.z = Math.PI * 0.5;
+      grp.add(body);
+      for (const off of [-0.92, 0, 0.92]) {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.228, 0.022, 6, 16), _logIronMat);
+        if (horiz) band.position.z = off; else { band.rotation.y = Math.PI * 0.5; band.position.x = off; }
+        grp.add(band);
+      }
+      grp.position.set(x, 0.22, z);
+      scene.add(grp);
+      lg = { grp, x, z, vx: 0, vz: 0, horiz: !!horiz, len: 2.55, r: 0.28, life: 6, _netX: x, _netZ: z, _netRot: rot };
+      arenaHazards.rollingLogs[i] = lg;
+    } else {
+      lg._netX = x; lg._netZ = z; lg._netRot = rot;
+    }
+  });
+}
+function updateClientHazardsVisual(dt, t) {
+  if (!arenaHazards.built) return;
+  if (arenaHazards.sweeper) {
+    arenaHazards.sweeper.root.visible = patio;
+    const sw = arenaHazards.sweeper;
+    sw.angle = lerpAngle(sw.angle, clientSweeperAngle, 1 - Math.exp(-18 * dt));
+    sw.beam.rotation.y = sw.angle;
+  }
+  if (arenaHazards.crown) {
+    arenaHazards.crown.group.visible = patio;
+    if (patio) {
+      arenaHazards.crown.wreath.rotation.y = t * 1.6;
+      arenaHazards.crown.wreath.position.y = 1.05 + Math.sin(t * 2.8) * 0.12;
+      arenaHazards.crown.ring.scale.setScalar(0.96 + Math.sin(t * 4.5) * 0.05);
+    }
+  }
+  for (const s of arenaHazards.spikes) {
+    const tgtY = s._netY ?? -0.94;
+    s.yNow += (tgtY - s.yNow) * (1 - Math.exp(-22 * dt));
+    s.spikeGrp.position.y = s.yNow;
+    s.spikeGrp.visible = s.state !== 'idle' || s.yNow > -0.90;
+    s.warnMat.opacity = s.state === 'warn' ? (0.22 + 0.16 * Math.sin(t * 20)) : s.state === 'active' ? 0.16 : 0;
+  }
+  for (const b of arenaHazards.braziers) {
+    if (!b.toppled && b.fl) {
+      const f = 0.94 + Math.sin(t * 9 + b.phase) * 0.12;
+      const bw = b.fl.userData.baseW || 0.62, bh = b.fl.userData.baseH || 0.96;
+      b.fl.scale.set(bw, bh * f, bw);
+    }
+  }
+  for (const fp of arenaHazards.firePools) {
+    const fade = clamp((fp.life || 0) / 2.4, 0, 1);
+    for (const f of fp.flames) {
+      const sc = (0.88 + 0.18 * Math.sin(t * 11 + f.ph)) * fade;
+      const bw = f.baseW || 1.0, bh = f.baseH || 1.2;
+      f.m.scale.set(bw * (0.92 + 0.12 * Math.cos(t * 8 + f.ph)), bh * sc, bw * (0.92 + 0.12 * Math.sin(t * 9 + f.ph)));
+      if (f.m.material?.uniforms?.uIntensity) f.m.material.uniforms.uIntensity.value = fade;
+    }
+    fp.scorch.material.opacity = 0.92 * clamp((fp.life || 0) / 1.8, 0, 1);
+    if (Math.random() < 0.28 * fade) metalSparks(new THREE.Vector3(fp.x + (Math.random() - 0.5) * 2.0, 0.18, fp.z + (Math.random() - 0.5) * 2.0), new THREE.Vector3(0, 1.5, 0), 1, 0.55, 0xff8b24);
+  }
+  for (let li = 0; li < FIRE_LIGHT_POOL.length; li++) {
+    const fl = FIRE_LIGHT_POOL[li];
+    const fp = arenaHazards.firePools[arenaHazards.firePools.length - 1 - li];
+    if (fp) {
+      const fade = clamp((fp.life || 0) / 2.4, 0, 1);
+      fl.position.set(fp.x, 1.25, fp.z);
+      fl.intensity = (22 + Math.sin(t * 19 + li * 2.1) * 5) * fade;
+    } else if (fl.intensity > 0) fl.intensity = 0;
+  }
+  const lk = 1 - Math.exp(-20 * dt);
+  for (const lg of arenaHazards.rollingLogs) {
+    lg.x += ((lg._netX ?? lg.x) - lg.x) * lk;
+    lg.z += ((lg._netZ ?? lg.z) - lg.z) * lk;
+    lg.grp.position.set(lg.x, 0.22, lg.z);
+    if (lg.horiz) lg.grp.rotation.z = lg._netRot ?? lg.grp.rotation.z;
+    else lg.grp.rotation.x = lg._netRot ?? lg.grp.rotation.x;
+  }
+  if (clientQuake) {
+    shake = Math.max(shake, 0.14);
+    if (Math.random() < 0.30) puff((Math.random() - 0.5) * 10, 0.10, (Math.random() - 0.5) * 10, 0xcab084, 0.60, 0.68);
+  }
+  for (const p of players) {
+    if ((p.burnT || 0) > 0 && p.hp > 0 && Math.random() < 0.40) {
+      metalSparks(new THREE.Vector3(p.position.x + (Math.random() - 0.5) * 0.45, p.position.y + 0.75 + Math.random() * 0.85, p.position.z + (Math.random() - 0.5) * 0.45), new THREE.Vector3(0, 1.5, 0), 2, 0.55, 0xff6a14);
+    }
+  }
+}
+function onSnapshot(s) {
+  if (!s || !Array.isArray(s.p)) return;
+  state = s;
+  if (players.length !== s.p.length) setFighters(s.p.length);
+  if (!arenaHazards.built) initArenaHazards();
   if (s.pt !== patio) { setArena(s.pt ? 'patio' : 'grande'); setHour($('hour').value); }
-  for (const [id, ...e] of s.fx) if (id > fxSeen) { fxSeen = id; playFx(...e); }
-  s.obs.forEach(([x, z, r, y, held], i) => { const o = arena.obstacles[i]; if (o.r > 0 && r < 0 && !held && red.includes(o)) { wave(scene, o, 0xff7a20, 6); thud(1, 250); } Object.assign(o, { x, z, r, y, held }); });
+  const isNewRound = s.rid != null && s.rid !== clientRoundId;
+  if (isNewRound) {
+    const keepBlood = clientRoundId >= 0 && (s.score[0] + s.score[1]) > 0;
+    clientRoundId = s.rid;
+    clearGore(keepBlood);
+    if (!keepBlood) clearDecals();
+    for (const ex of explosions) scene.remove(ex.group);
+    explosions.length = 0;
+    explosionLight.intensity = 0;
+    for (const sp of smokePlumes) { scene.remove(sp.mesh); sp.mesh.material.dispose(); }
+    smokePlumes.length = 0;
+    orbit.yaw = Math.PI;
+  }
+  s.p.forEach((q, i) => {
+    const p = players[i]; if (!p) return;
+    if (!p.foot || !p.bal || !p.hands) initManualFootwork(p);
+    const snap = isNewRound || !p._net || Math.hypot(q.pos[0] - p.position.x, q.pos[1] - p.position.y, q.pos[2] - p.position.z) > 3.2;
+    const net = (p._net ||= {
+      pos: new THREE.Vector3(), v: new THREE.Vector3(), f: q.f, rz: q.rz,
+      lPos: new THREE.Vector3(), rPos: new THREE.Vector3(), leanFwd: 0, leanSide: 0,
+      aL: new THREE.Vector3(), rL: new THREE.Vector3(), aR: new THREE.Vector3(), rR: new THREE.Vector3(),
+    });
+    net.pos.set(q.pos[0], q.pos[1], q.pos[2]);
+    net.v.set(q.v[0], q.v[1], q.v[2]);
+    net.f = q.f; net.rz = q.rz;
+    if (q.ft) {
+      net.lPos.set(q.ft[0], q.ft[1], q.ft[2]);
+      net.rPos.set(q.ft[3], q.ft[4], q.ft[5]);
+      p.foot.lAir = !!q.ft[6]; p.foot.rAir = !!q.ft[7];
+      p.foot.lLift = q.ft[8]; p.foot.rLift = q.ft[9];
+      p.foot.stompDrop = q.ft[10]; p.foot.lastPlanted = q.ft[11];
+      p.foot.badL = q.ft[12]; p.foot.badR = q.ft[13]; p.foot.slipT = q.ft[14];
+    }
+    if (q.bal) { net.leanFwd = q.bal[0]; net.leanSide = q.bal[1]; }
+    if (q.hd) {
+      p.hands.L.reaching = !!q.hd[0]; p.hands.L.grabType = q.hd[1] || null;
+      net.aL.set(q.hd[2], q.hd[3], q.hd[4]); net.rL.set(q.hd[5], q.hd[6], q.hd[7]);
+      p.hands.R.reaching = !!q.hd[8]; p.hands.R.grabType = q.hd[9] || null;
+      net.aR.set(q.hd[10], q.hd[11], q.hd[12]); net.rR.set(q.hd[13], q.hd[14], q.hd[15]);
+      p.hands.liftRival = q.hd[16] ? players[1 - i] : null;
+    }
+    if (snap) {
+      unrag(p);
+      if (isNewRound) {
+        p.seen = MAX_HP; p.dead = false;
+        const rb = p.realActor?.bones;
+        if (rb) for (const k of ['head', 'lowerArmR', 'lowerArmL', 'calfL', 'calfR']) if (rb[k]) rb[k].scale.setScalar(1);
+      }
+      p.position.copy(net.pos); p.facing = q.f; p.group.rotation.set(0, q.f, q.rz);
+      if (q.ft) { p.foot.lPos.copy(net.lPos); p.foot.rPos.copy(net.rPos); }
+      if (q.bal) { p.bal.leanFwd = net.leanFwd; p.bal.leanSide = net.leanSide; }
+      if (q.hd) { p.hands.L.anchorW.copy(net.aL); p.hands.L.reachW.copy(net.rL); p.hands.R.anchorW.copy(net.aR); p.hands.R.reachW.copy(net.rR); }
+      if (p.pts) p.pts.length = 0;
+    }
+    p.velocity.copy(net.v);
+    if (q.lk) applyLook(p, q.lk);
+    Object.assign(p, {
+      onGround: !!q.g, hp: q.hp, sw: q.sw, T: q.T || 1, combo: q.c, atkStyle: q.as || 'right',
+      spinYaw: q.sy || 0, spinRoll: q.sr || 0, block: !!q.bl, stun: q.st, en: q.en, carry: q.cr,
+      stuck: q.k, shHp: q.sh, hasShield: q.sh > 0, hx: q.hx, hz: q.hz, getUp: q.gu, staggerT: q.sg,
+      down: q.dn, crouch: !!q.cu, thrusting: !!q.th, thrustAmt: q.ta,
+      diveT: q.dv || 0, punchL: q.pL || 0, punchR: q.pR || 0, crownHold: q.ch || 0,
+      burnT: q.bn || 0, drunkT: q.dk || 0, furyT: q.fy || 0,
+    });
+    equip(p, q.w);
+    if (p.hs && q.ax != null) { p.hs.aimX = q.ax; p.hs.aimY = q.ay; }
+    p.severed = q.sv ? { ...q.sv } : {};
+    for (const k of ['head', 'armL', 'armR', 'legL', 'legR']) p.rig[k].visible = !p.severed[k];
+    if (p.realActor?.helmetGroup && q.hl != null) {
+      p.realActor.helmetGroup.visible = !!q.hl;
+      if (p.realActor.hairMesh) p.realActor.hairMesh.visible = !q.hl;
+    }
+  });
+  if (Array.isArray(s.fx)) {
+    for (const [id, ...e] of s.fx) if (id > fxSeen) { fxSeen = id; playFx(...e); }
+  }
+  if (Array.isArray(s.obs)) {
+    s.obs.forEach(([x, z, r, y, held, rx, ry, rz], i) => {
+      const o = arena.obstacles[i]; if (!o) return;
+      const snapO = isNewRound || !o._net || (o.r <= 0 && r > 0) || Math.hypot(x - o.x, z - o.z) > 4.0;
+      o.r = r; o.held = !!held;
+      o._net = { x, z, y: y ?? (o.base ?? 0.453), rx: rx || 0, ry: ry || 0, rz: rz || 0 };
+      if (snapO) {
+        o.x = x; o.z = z; o.y = o._net.y;
+        if (o.mesh) { o.mesh.position.set(o.x, o.y, o.z); o.mesh.rotation.set(o._net.rx, o._net.ry, o._net.rz); }
+      }
+    });
+  }
   const sig = JSON.stringify(s.items);
-  if (sig !== itemSig) { itemSig = sig; pickups.clear(); s.items.forEach((i) => pickups.spawn(...i)); }
-  score[0] = s.score[0]; score[1] = s.score[1];
+  if (sig !== itemSig) { itemSig = sig; pickups.clear(); (s.items || []).forEach((it) => pickups.spawn(...it)); }
+  if (s.hz) syncClientHazardsState(s.hz);
+  if (s.score) { score[0] = s.score[0]; score[1] = s.score[1]; }
+  if (typeof s.fav === 'number') crowdFavor = s.fav;
+  if (s.wid > clientWinId && s.wt >= 0) {
+    clientWinId = s.wid;
+    const iWon = s.wt === me;
+    if (s.wk === 'crown') announce(iWon ? '¡REY DEL COLISEO! ¡CORONA CONQUISTADA!' : '¡EL RIVAL TOMÓ LA CORONA!');
+    else announce(iWon ? '¡Victoria!' : '¡Derrota!');
+  } else if (Array.isArray(s.bm) && s.bm[0] > clientBannerId) {
+    clientBannerId = s.bm[0];
+    if (s.bm[1]) { $('move').textContent = s.bm[1]; moveT = 1.85; }
+  }
+}
+function interpolateClient(dt, t) {
+  const k = 1 - Math.exp(-22 * dt);
+  for (const p of players) {
+    const net = p._net;
+    if (net) {
+      p.position.x += (net.pos.x - p.position.x) * k;
+      p.position.y += (net.pos.y - p.position.y) * k;
+      p.position.z += (net.pos.z - p.position.z) * k;
+      p.facing = lerpAngle(p.facing, net.f, k);
+      p.group.rotation.set(0, p.facing, net.rz);
+      if (p.foot) {
+        p.foot.lPos.lerp(net.lPos, k);
+        p.foot.rPos.lerp(net.rPos, k);
+      }
+      if (p.bal) {
+        p.bal.leanFwd += (net.leanFwd - p.bal.leanFwd) * k;
+        p.bal.leanSide += (net.leanSide - p.bal.leanSide) * k;
+      }
+      if (p.hands) {
+        p.hands.L.anchorW.lerp(net.aL, k); p.hands.L.reachW.lerp(net.rL, k);
+        p.hands.R.anchorW.lerp(net.aR, k); p.hands.R.reachW.lerp(net.rR, k);
+      }
+    }
+    if (p.contactShadow) {
+      p.contactShadow.position.y = 0.015 - p.position.y;
+      p.contactShadow.scale.setScalar(clamp(1 - p.position.y * 0.18, 0.35, 1));
+    }
+    p.time += dt;
+    p.animate(dt);
+    if (p.punchL > 0) p.punchL = Math.max(0, p.punchL - dt);
+    if (p.punchR > 0) p.punchR = Math.max(0, p.punchR - dt);
+  }
+  const ko = 1 - Math.exp(-20 * dt);
+  for (const o of arena.obstacles) {
+    if (o._net) {
+      o.x += (o._net.x - o.x) * ko;
+      o.z += (o._net.z - o.z) * ko;
+      o.y = (o.y ?? o._net.y) + (o._net.y - (o.y ?? o._net.y)) * ko;
+      if (o.mesh) {
+        o.mesh.position.set(o.x, o.y, o.z);
+        o.mesh.rotation.order = 'YXZ';
+        o.mesh.rotation.x += (o._net.rx - o.mesh.rotation.x) * ko;
+        o.mesh.rotation.y = lerpAngle(o.mesh.rotation.y, o._net.ry, ko);
+        o.mesh.rotation.z += (o._net.rz - o.mesh.rotation.z) * ko;
+      }
+    }
+  }
+  updateClientHazardsVisual(dt, t);
+  if (typeof updateExplosions === 'function') updateExplosions(dt, t);
+  if (typeof updateBarrelLoot === 'function') updateBarrelLoot(dt);
+  // Actualizar barra de Corona / Favor de Roma en el Cliente!
+  const meP = players[me];
+  if (meP) {
+    const fill = $('favor-fill'), wrap = $('favor-wrap'), lbl = $('favor-lbl'), vig = $('fury-vig');
+    const inFury = (meP.furyT || 0) > 0;
+    const crownPct = clamp(((meP.crownHold || 0) / 4.0) * 100, 0, 100);
+    const foeCrown = players.find((q) => q !== meP && (q.crownHold || 0) > 0.1);
+    const barVal = crownPct > 1 ? crownPct : foeCrown ? clamp((foeCrown.crownHold / 4.0) * 100, 0, 100) : crowdFavor;
+    if (fill) fill.style.width = `${barVal.toFixed(1)}%`;
+    if (wrap) { wrap.style.display = mode ? 'flex' : 'none'; wrap.classList.toggle('fury', inFury || crownPct > 1); }
+    if (lbl) {
+      lbl.textContent = crownPct > 1 ? `¡CORONA DEL CÉSAR · ${Math.round(crownPct)}%!`
+        : foeCrown ? `¡RIVAL EN LA CORONA · ${Math.round((foeCrown.crownHold / 4.0) * 100)}%!`
+        : inFury ? `¡FURIA DEL CAMPEÓN! ${Math.ceil(meP.furyT)}s`
+        : `FAVOR DE ROMA · ${Math.round(crowdFavor)}%`;
+    }
+    if (vig) vig.style.opacity = (inFury || crownPct > 1) ? (0.45 + 0.25 * Math.sin(t * 5.5)).toFixed(3) : '0';
+  }
 }
 let state = null;
 const clock = new THREE.Clock();
@@ -7890,10 +8349,18 @@ function tick() {
   if (mode) {
     if (me === 0) {
       if (!(paused && mode === 'bot')) simulate(dt);
-      if (conn?.open && t - sent > 0.033) { conn.send(snapshot()); sent = t; }
+      if (conn?.open && t - sent >= 0.032) { conn.send(snapshot()); sent = t; }
     } else {
-      if (conn?.open) conn.send(paused ? {} : readInput());
-      if (state) applyState(state, dt);
+      if (conn?.open) {
+        const inp = paused ? { yaw: Math.round(orbit.yaw * 1000) / 1000, lock: lockOn, aimX: 0, aimY: 0.15, seq: { ...netSeq }, look: mine } : readInput();
+        const sig = `${inp.stepL?1:0}${inp.stepR?1:0}${inp.leanFwd?1:0}${inp.leanBack?1:0}${inp.grabL?1:0}${inp.grabR?1:0}${inp.crouch?1:0}${inp.pick?1:0}|${inp.seq.pL},${inp.seq.pR},${inp.seq.dash},${inp.seq.kick},${inp.seq.toss}`;
+        if (sig !== lastInSig || t - sentIn >= 0.032) {
+          conn.send(inp);
+          sentIn = t;
+          lastInSig = sig;
+        }
+      }
+      if (state) interpolateClient(dt, t);
     }
     for (const p of players) {
       pose(p, freeze > 0 ? 0.0001 : dt);
@@ -7927,7 +8394,9 @@ function tick() {
     showWeapons(me ? state?.fl ?? [] : flyData(), dt, t);
     excite *= Math.exp(-1.2 * dt);
     for (const o of arena.obstacles) o.mesh.visible = o.r > 0 || o.held;
-    for (const o of arena.obstacles) o.mesh.position.set(o.x, o.y ?? (o.base ??= o.mesh.position.y), o.z);
+    if (me === 0) {
+      for (const o of arena.obstacles) o.mesh.position.set(o.x, o.y ?? (o.base ??= o.mesh.position.y), o.z);
+    }
     const it = pickups.nearest(players[me].position.x, players[me].position.z, 1.45, players[me].position.y);
     const rivalP = me ? players[0] : players[0].foe || players[1];
     for (const [id, i] of [['me', me], ['foe', players.indexOf(rivalP)]]) {
@@ -8058,11 +8527,11 @@ addEventListener('keydown', (e) => { if (!mode) return; keys.add(e.code); if (e.
 addEventListener('keydown', (e) => {
   if (!mode || e.repeat) return;
   const now = performance.now();
-  if (e.code === 'Space') dashAt = now;
+  if (e.code === 'Space') { dashAt = now; netSeq.dash++; }
   if (e.code === 'KeyV') parryAt = now;
-  if (e.code === 'KeyC') kickAt = now;
+  if (e.code === 'KeyC') { kickAt = now; netSeq.kick++; }
   if (e.code === 'KeyF') heavyAt = now;
-  if (e.code === 'KeyR') throwAt = now;
+  if (e.code === 'KeyR') { throwAt = now; netSeq.toss++; }
   if (e.code === 'KeyJ') hitAt = now;
   if (e.code === 'KeyX') thrustAt = now;
   if (e.code === 'KeyG') spinAt = now;
@@ -8089,8 +8558,8 @@ addEventListener('mouseup', (e) => {
   keys.delete('Mouse' + e.button);
   if (!mode || paused) return;
   const now = performance.now();
-  if (e.button === 0 && (now - swordCtrl.lmbDownAt < 235)) punchLAt = now;
-  if (e.button === 2 && (now - rmbDownAt < 235)) punchRAt = now;
+  if (e.button === 0 && (now - swordCtrl.lmbDownAt < 235)) { punchLAt = now; netSeq.pL++; }
+  if (e.button === 2 && (now - rmbDownAt < 235)) { punchRAt = now; netSeq.pR++; }
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('blur', () => keys.clear());
@@ -8123,42 +8592,136 @@ function start(m, who) {
 }
 const say = (text) => ($('msg').textContent = text);
 function end(text) {
-  mode = null; setPause(false); $('move').style.opacity = 0; conn = null; state = null; const old = peer; peer = null; old?.destroy();
+  if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+  mode = null; setPause(false); $('move').style.opacity = 0;
+  try { conn?.close(); } catch {}
+  conn = null; state = null;
+  const old = peer; peer = null; try { old?.destroy(); } catch {}
+  remote = { yaw: Math.PI, lock: false, aimY: 0.15 };
+  remoteSeenSeq = { pL: 0, pR: 0, dash: 0, kick: 0, toss: 0 };
+  clientRoundId = -1; clientWinId = 0; clientBannerId = 0; clientQuake = false;
+  for (const p of players) delete p._net;
+  for (const o of arena.obstacles) delete o._net;
+  if ($('host')) $('host').disabled = false;
+  if ($('join')) $('join').disabled = false;
+  if ($('bot')) $('bot').disabled = false;
   document.exitPointerLock(); $('start-screen').classList.remove('hidden'); say(text);
 }
 const PRE = 'medievalcombat-';
+const PEER_CFG = {
+  debug: 1,
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun3.l.google.com:19302' },
+      { urls: 'stun:stun4.l.google.com:19302' },
+    ],
+  },
+};
 function newPeer(id) {
   if (!window.Peer) { say('No cargó la librería online. Revisá internet.'); return null; }
-  const old = peer; peer = null; old?.destroy();
-  return (peer = new Peer(id));
+  if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+  try { conn?.close(); } catch {}
+  conn = null;
+  const old = peer; peer = null; try { old?.destroy(); } catch {}
+  return (peer = id ? new Peer(id, PEER_CFG) : new Peer(PEER_CFG));
 }
 $('bot').onclick = () => { score.fill(0); round = 0; match = $('match').value; start('bot', 0); reset(); if (match === 'torneo') announce(ROUNDS[0].name); lock(); };
 $('host').onclick = () => {
   const code = Math.random().toString(36).slice(2, 6).toUpperCase();
   if (!newPeer(PRE + code)) return;
+  if ($('host')) $('host').disabled = true;
+  if ($('join')) $('join').disabled = true;
   say('Creando sala…');
   peer.on('open', () => say(`Código: ${code}. Pasalo y esperá a tu rival.`));
-  peer.on('error', () => end('No se pudo crear la sala. Probá de nuevo.'));
-  peer.on('connection', (c) => {
-    if (conn) return c.close();
-    conn = c; remote = {};
-    c.on('data', (d) => (remote = d));
-    c.on('open', () => { score.fill(0); match = 'duelo'; start('online', 0); reset(); });
-    c.on('close', () => end('Tu rival se desconectó.'));
+  peer.on('error', (err) => {
+    const t = err?.type || '';
+    if (t === 'unavailable-id') end('Ese código justo estaba ocupado. Tocá Crear sala otra vez.');
+    else if (t === 'network' || t === 'server-error') end('Sin conexión al servidor PeerJS. Revisá internet.');
+    else end(`No se pudo crear la sala (${t || 'error'}). Probá de nuevo.`);
   });
+  peer.on('connection', (c) => {
+    if (conn && conn.open) return c.close();
+    conn = c;
+    remote = { yaw: Math.PI, lock: false, aimY: 0.15 };
+    remoteSeenSeq = { pL: 0, pR: 0, dash: 0, kick: 0, toss: 0 };
+    fxLog.length = 0; fxId = 0; netWinId = 0; netBannerId = 0; netBanner = [0, ''];
+    c.on('data', (d) => { if (d && typeof d === 'object') remote = d; });
+    c.on('open', () => {
+      score.fill(0); match = 'duelo';
+      start('online', 0); reset();
+      sent = clock.elapsedTime;
+      try { conn.send(snapshot()); } catch {}
+    });
+    c.on('close', () => end('Tu rival se desconectó.'));
+    c.on('error', () => end('Se cortó la conexión con tu rival.'));
+  });
+};
+const startClientOnline = () => {
+  if (mode === 'online' && me === 1) return;
+  match = 'duelo';
+  setFighters(2);
+  initArenaHazards();
+  resetArenaHazards();
+  players.forEach((p) => initManualFootwork(p));
+  start('online', 1);
+  if (conn?.open) { try { conn.send(readInput()); sentIn = clock.elapsedTime; } catch {} }
 };
 $('join').onclick = () => {
   const code = $('code').value.trim().toUpperCase();
   if (!code) return say('Escribí el código de la sala.');
   if (!newPeer()) return;
-  say('Conectando…');
-  peer.on('error', () => end('No encontré esa sala. Revisá el código.'));
+  if ($('host')) $('host').disabled = true;
+  if ($('join')) $('join').disabled = true;
+  clientRoundId = -1; clientWinId = 0; clientBannerId = 0; fxSeen = 0; itemSig = ''; sentIn = 0; lastInSig = '';
+  say(`Conectando a ${code}…`);
+  connectTimer = setTimeout(() => {
+    if (!conn?.open) end(`No respondió la sala ${code}. Revisá el código o creá una nueva.`);
+  }, 12000);
+  peer.on('error', (err) => {
+    const t = err?.type || '';
+    if (t === 'peer-unavailable') end(`No encontré la sala ${code}. Revisá el código.`);
+    else end(`Error al conectar (${t || 'red'}). Probá de nuevo.`);
+  });
   peer.on('open', () => {
-    conn = peer.connect(PRE + code);
-    conn.on('data', (d) => { state = d; if (!mode) { match = 'duelo'; setFighters(2); start('online', 1); } });
+    conn = peer.connect(PRE + code, { reliable: true, serialization: 'json' });
+    conn.on('open', () => {
+      if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+      startClientOnline();
+    });
+    conn.on('data', (d) => {
+      if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+      if (!mode) startClientOnline();
+      onSnapshot(d);
+    });
     conn.on('close', () => end('Se cortó la conexión con la sala.'));
+    conn.on('error', () => end('Error en la conexión con la sala.'));
   });
 };
+if ($('code')) $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('join')?.disabled) $('join').click(); });
+window.__ONLINE_DEBUG = () => ({
+  mode, me, connected: !!conn?.open, peerId: peer?.id || null,
+  roundId: me === 0 ? netRoundId : clientRoundId,
+  score: [...score], patio,
+  sweeperAngle: arenaHazards.sweeper?.angle ?? null,
+  oilCount: arenaHazards.oilPools.length,
+  fireCount: arenaHazards.firePools.length,
+  players: players.map((p) => ({
+    x: Math.round(p.position.x * 100) / 100,
+    y: Math.round(p.position.y * 100) / 100,
+    z: Math.round(p.position.z * 100) / 100,
+    facing: Math.round(p.facing * 100) / 100,
+    hp: Math.round(p.hp), down: Math.round((p.down || 0) * 100) / 100,
+    weapon: p.weapon,
+    hasFoot: !!p.foot, lAir: !!p.foot?.lAir, rAir: !!p.foot?.rAir,
+    leanSide: Math.round((p.bal?.leanSide || 0) * 100) / 100,
+    punchL: Math.round((p.punchL || 0) * 100) / 100,
+    punchR: Math.round((p.punchR || 0) * 100) / 100,
+    grabL: p.hands?.L?.grabType || null, grabR: p.hands?.R?.grabType || null,
+  })),
+});
 const normals = new Map();
 function normalFrom(tex) {
   if (!normals.has(tex.image)) {
@@ -8595,41 +9158,11 @@ function spawnRollingLog() {
   grp.position.set(sx, 0.22, sz);
   scene.add(grp);
   arenaHazards.rollingLogs.push({ grp, x: sx, z: sz, vx, vz, horiz, len: 2.55, r: 0.28, hitSet: new Set(), hurdleSet: new Set(), life: 6.0 });
-  romanHornSfx();
-  $('move').textContent = '¡TRONCO RODANTE! ¡LEVANTÁ EL PIE O ESQUIVÁ!'; moveT = 1.65;
+  fx('log_horn', sx, 0, sz);
+  netBroadcast('¡TRONCO RODANTE! ¡LEVANTÁ EL PIE O ESQUIVÁ!');
 }
 
-function spawnCrowdToss(txBase, tzBase) {
-  if (!mode || arenaHazards.crowdToss.length >= 6) return;
-  if (!_grapeMat) {
-    _grapeMat = new THREE.MeshStandardMaterial({ color: 0x3c0f32, roughness: 0.48, metalness: 0.04 });
-    _wineMat = new THREE.MeshStandardMaterial({ color: 0x7c1816, emissive: 0x2e0606, roughness: 0.34, metalness: 0.14 });
-  }
-  arenaHazards.tossCount++;
-  const isWine = (arenaHazards.tossCount % 3) === 0;
-  const lim = patio ? PEN - 1.8 : 11;
-  const tx = clamp(txBase + (Math.random() - 0.5) * 4.2, -lim, lim);
-  const tz = clamp(tzBase + (Math.random() - 0.5) * 4.2, -lim, lim);
-  const ang = Math.atan2(tz, tx) + (Math.random() - 0.5) * 0.5;
-  const sx = Math.cos(ang) * (lim + 4.5), sz = Math.sin(ang) * (lim + 4.5);
-  const grp = new THREE.Group();
-  if (isWine) {
-    const jug = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.36, 10), _wineMat);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.12, 8), _wineMat);
-    neck.position.y = 0.22;
-    grp.add(jug, neck);
-  } else {
-    // Racimo de uvas aplastadas súper resbalosas tiradas por la tribuna!
-    for (let k = 0; k < 5; k++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 5), _grapeMat);
-      b.position.set(Math.cos(k * 1.25) * 0.08, 0.04, Math.sin(k * 1.25) * 0.08);
-      grp.add(b);
-    }
-  }
-  grp.position.set(sx, 7.2, sz);
-  scene.add(grp);
-  arenaHazards.crowdToss.push({ grp, isWine, sx, sz, tx, tz, t: 0, dur: 0.78, landed: false, life: 16 });
-}
+function spawnCrowdToss() { /* desactivado a pedido del usuario: sin frutas ni vino en el suelo */ }
 
 function resetArenaHazards() {
   initArenaHazards();
@@ -8698,8 +9231,7 @@ function toppleBrazier(b, dirX, dirZ, attacker = null) {
   const poolX = clamp(b.x + nx * 1.35, -(PEN - 1.6), PEN - 1.6);
   const poolZ = clamp(b.z + nz * 1.35, -(PEN - 1.6), PEN - 1.6);
   spawnFirePool(poolX, poolZ, attacker);
-  metalSparks(new THREE.Vector3(b.x, 1.15, b.z), new THREE.Vector3(nx, 0.7, nz), 28, 1.35, 0xff7a1e);
-  clang(1.1); fireWhooshSfx(); shake = Math.max(shake, 0.24);
+  fx('brazier', b.x, 1.15, b.z);
   if (attacker === players[me]) {
     addCrowdFavor(15, '¡FUEGO GRIEGO DERRAMADO!');
     crowdRoarSfx(0.85);
@@ -8737,7 +9269,7 @@ function updateArenaHazards(dt, t) {
       if (s.timer <= 0) {
         s.state = 'warn'; s.timer = 1.50;
         s.spikeGrp.visible = true;
-        if (mode) chainRattleSfx();
+        if (mode) fx('spike_warn', s.x, 0, s.z);
       }
     } else if (s.state === 'warn') {
       // Las 12 puntas de acero asoman 12cm vibrando entre la rejilla con polvo y chispas metálicas antes de dispararse!
@@ -8750,12 +9282,7 @@ function updateArenaHazards(dt, t) {
       if (s.timer <= 0) {
         s.state = 'active'; s.timer = 2.65; s.recoilT = 0.16;
         s.spikeGrp.visible = true;
-        if (mode) spikeSlamSfx();
-        for (let k = 0; k < 5; k++) {
-          const a = k * (TAU / 5);
-          puff(s.x + Math.cos(a) * 0.72, 0.14, s.z + Math.sin(a) * 0.72, 0xc9b086, 0.62, 0.65);
-        }
-        metalSparks(new THREE.Vector3(s.x, 0.10, s.z), new THREE.Vector3(0, 1.5, 0), 10, 0.85, 0xffcc80);
+        if (mode) fx('spike_slam', s.x, 0, s.z);
       }
     } else if (s.state === 'active') {
       s.recoilT = Math.max(0, (s.recoilT || 0) - dt);
@@ -8950,7 +9477,7 @@ function updateArenaHazards(dt, t) {
           lg.hitSet.add(p);
           p.hp -= 14;
           p.velocity.y = 4.2; p.onGround = false;
-          tripGladiator(p, lg.vx, lg.vz, p === players[me] ? '¡TRONCO A LOS TOBILLOS!' : '¡EL TRONCO BARRIÓ AL RIVAL!');
+          tripGladiator(p, lg.vx, lg.vz, p === players[me] ? '¡TRONCO A LOS TOBILLOS!' : '¡EL TRONCO BARRIÓ AL RIVAL!', true);
           thud(0.95, 190);
           if (p !== players[me] && typeof addCrowdFavor === 'function') addCrowdFavor(22, '¡TRONCO AL RIVAL!');
         }
@@ -8972,9 +9499,9 @@ function updateArenaHazards(dt, t) {
       for (const p of players) {
         if (p.hp <= 0 || p.down > 0 || !p.bal) continue;
         const oneLeg = p.foot && (p.foot.lAir || p.foot.rAir);
-        const resist = p.crouch && !oneLeg ? 0.30 : oneLeg ? 1.85 : 1.0;
-        p.bal.vSide += Math.sin(t * 13.5 + (p.team || 0) * 1.9) * 3.8 * resist * dt;
-        p.bal.vFwd  += Math.cos(t * 11.2 + (p.team || 0) * 2.3) * 2.8 * resist * dt;
+        const resist = p.crouch && !oneLeg ? 0.25 : oneLeg ? 1.45 : 0.75;
+        p.bal.vSide += Math.sin(t * 13.5 + (p.team || 0) * 1.9) * 2.8 * resist * dt;
+        p.bal.vFwd  += Math.cos(t * 11.2 + (p.team || 0) * 2.3) * 2.0 * resist * dt;
       }
       if (qk.activeT <= 0 && !qk.survived && players[me]?.hp > 0 && players[me]?.down <= 0) {
         qk.survived = true;
@@ -8984,58 +9511,9 @@ function updateArenaHazards(dt, t) {
       qk.nextT -= dt;
       if (qk.nextT <= 0) {
         qk.activeT = 3.2; qk.nextT = 23 + Math.random() * 7; qk.survived = false;
-        thud(1.2, 72); crowdRoarSfx(0.95);
-        $('move').textContent = '¡TERREMOTO! ¡APOYÁ LOS PIES O AGACHATE (CTRL)!'; moveT = 1.95;
+        fx('quake', 0, 0, 0);
+        netBroadcast('¡TERREMOTO! ¡APOYÁ LOS PIES O AGACHATE (CTRL)!');
       }
-    }
-  }
-
-  // 7) BASURA RESBALOSA Y VINO ROMANO TIRADOS POR LA TRIBUNA!
-  for (let i = arenaHazards.crowdToss.length - 1; i >= 0; i--) {
-    const ct = arenaHazards.crowdToss[i];
-    if (!ct.landed) {
-      ct.t += dt;
-      const u = clamp(ct.t / ct.dur, 0, 1);
-      ct.grp.position.set(
-        THREE.MathUtils.lerp(ct.sx, ct.tx, u),
-        THREE.MathUtils.lerp(7.2, 0.14, u * u) + Math.sin(u * Math.PI) * 1.8,
-        THREE.MathUtils.lerp(ct.sz, ct.tz, u)
-      );
-      ct.grp.rotation.x += dt * 7; ct.grp.rotation.y += dt * 9;
-      if (u >= 1) {
-        ct.landed = true;
-        ct.grp.rotation.set(0, Math.random() * TAU, 0);
-        ct.grp.position.y = ct.isWine ? 0.18 : 0.04;
-        puff(ct.tx, 0.08, ct.tz, ct.isWine ? 0x8b2424 : 0x6a285e, 0.36, 0.42);
-      }
-      continue;
-    }
-    ct.life -= dt;
-    let consumed = false;
-    for (const p of players) {
-      if (p.hp <= 0 || p.down > 0) continue;
-      if (Math.hypot(p.position.x - ct.tx, p.position.z - ct.tz) < 0.78) {
-        consumed = true;
-        if (ct.isWine) {
-          p.drunkT = 9.0;
-          if (p.bal) p.bal.vSide += (Math.random() < 0.5 ? -1 : 1) * 2.1;
-          thud(0.55, 420);
-          if (p === players[me]) { $('move').textContent = '¡VINO ROMANO! +40% DAÑO · ¡BORRACHO!'; moveT = 1.65; }
-          else if (typeof addCrowdFavor === 'function') addCrowdFavor(10, '¡EL RIVAL SE EMBORRACHÓ!');
-        } else {
-          // ¡RESBALÓN CON UVAS DE LA TRIBUNA!
-          if (p.bal) { p.bal.vSide += (Math.random() < 0.5 ? -1 : 1) * 3.8; p.bal.vFwd -= 2.4; }
-          if (p.foot) p.foot.slipT = 0.65;
-          slipSfx();
-          if (p === players[me]) { $('move').textContent = '¡PISASTE UVAS DE LA TRIBUNA!'; moveT = 1.15; }
-          else if (typeof addCrowdFavor === 'function') addCrowdFavor(12, '¡EL RIVAL PISÓ UVAS!');
-        }
-        break;
-      }
-    }
-    if (consumed || ct.life <= 0) {
-      scene.remove(ct.grp);
-      arenaHazards.crowdToss.splice(i, 1);
     }
   }
 
@@ -9062,7 +9540,7 @@ function updateArenaHazards(dt, t) {
         const tx = -bz * sgnT, tz = bx * sgnT;
         p.hp = Math.max(1, p.hp - 12);
         p.velocity.x = tx * 11.2; p.velocity.z = tz * 11.2; p.velocity.y = 4.6; p.onGround = false;
-        tripGladiator(p, tx, tz, p === players[me] ? '¡TE BARRIÓ LA BARRA GIRATORIA! (Usá CTRL)' : '¡LA BARRA VOLÓ AL RIVAL!');
+        tripGladiator(p, tx, tz, p === players[me] ? '¡TE BARRIÓ LA BARRA GIRATORIA! (Usá CTRL)' : '¡LA BARRA VOLÓ AL RIVAL!', true);
         thud(1.1, 165);
         if (p !== players[me] && typeof addCrowdFavor === 'function') addCrowdFavor(24, '¡LA BARRA VOLÓ AL RIVAL!');
       }
@@ -9082,7 +9560,8 @@ function updateArenaHazards(dt, t) {
         if (p.crownHold >= 4.0 && over <= 0) {
           const won = p.team === players[me].team;
           score[won ? 0 : 1]++; over = 4.0;
-          romanHornSfx(); crowdRoarSfx(1.45);
+          netWinTeam = won ? 0 : 1; netWinKind = 'crown'; netWinId++;
+          fx('crown_win', CROWN_POS.x, CROWN_POS.y, CROWN_POS.z);
           announce(won ? '¡REY DEL COLISEO! ¡CORONA CONQUISTADA!' : '¡EL RIVAL TOMÓ LA CORONA!');
         }
       } else {
