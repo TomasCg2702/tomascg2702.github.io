@@ -1,9 +1,9 @@
-// Teclado, mouse y joystick -> lo que aprieta el jugador. Cada pie y cada mano es una tecla.
-// Un toque de clic (o de Q / E) es una piña; mantenerlo, agarrar.
+// Teclado, mouse y joystick -> lo que aprieta el jugador. WASD camina, el mouse mira y mueve los brazos.
+// Un toque de clic es una piña; mantenerlo estira ese brazo y agarra lo que toque.
 import { entradaVacia } from './sim/gladiador.js';
 const TOQUE = 0.17, tope = (x, a, b) => Math.max(a, Math.min(b, x));
-const TECLAS = [...'QWERTASDFGCVNTJLHI'].map((c) => 'Key' + c).concat('Tab', 'Space', 'ControlLeft', 'ShiftLeft', 'AltLeft'); // Escape no: tiene que servir para salir
-const MANOS = { KeyQ: 0, KeyJ: 0, KeyE: 1, KeyL: 1 };
+const TECLAS = [...'QWERTASDFGCVXZNTJLHI'].map((c) => 'Key' + c).concat('Tab', 'Space', 'ControlLeft', 'ShiftLeft', 'AltLeft'); // Escape no: tiene que servir para salir
+const MANOS = { KeyJ: 0, KeyL: 1 };
 
 export class Control {
   constructor(lienzo, ajustes) {
@@ -42,9 +42,8 @@ export class Control {
   mas(k) { this.e[k] = (this.e[k] + 1) & 255; }
   tecla(c) {
     if (c === 'KeyJ' || c === 'KeyL' || c.startsWith('Arrow')) this.sinMouse = true;
-    if (c === 'Space') this.mas(this.t.KeyW ? 'planchazo' : 'salto'); // W + Espacio: de panza
-    else if (c === 'KeyC') this.mas('patada');
-    else if (c === 'KeyF' || c === 'KeyR') this.mas('usar');
+    if (c === 'Space') this.mas('salto'); else if (c === 'KeyQ') this.mas('planchazo'); else if (c === 'KeyC') this.mas('patada');
+    else if (c === 'KeyF' || c === 'KeyE') this.mas('usar');
     else if (c === 'Tab') { this.fija = !this.fija; this.alFijar?.(this.fija); }
     else if (c in MANOS) this.aprietaMano(MANOS[c]);
     this.alTocar?.(c);
@@ -54,21 +53,22 @@ export class Control {
   suelta() { this.t = {}; this.mano = [null, null]; }
   joystick(dt) {
     const p = [...(navigator.getGamepads?.() || [])].find((x) => x && x.connected && x.mapping === 'standard'); if (!p) return null;
-    const z = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82), b = p.buttons.map((x) => x.pressed || x.value > 0.4), A = this.pad, ap = (i) => b[i] && !A[i], y = z(p.axes[1] || 0);
+    const z = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82), b = p.buttons.map((x) => x.pressed || x.value > 0.4), A = this.pad, ap = (i) => b[i] && !A[i];
     if (b.some(Boolean) || p.axes.some((x) => Math.abs(x) > 0.3)) this.usaPad = true;
     if (this.activo) {
       this.gira(-z(p.axes[2] || 0) * 3 * dt * this.aj.sens, -z(p.axes[3] || 0) * 2 * dt * this.aj.sens * (this.aj.invertir ? -1 : 1));
-      if (ap(0)) this.mas(y < -0.4 ? 'planchazo' : 'salto'); if (ap(1)) this.mas('planchazo'); if (ap(2)) this.mas('patada'); if (ap(3)) this.mas('usar'); if (ap(11)) this.tecla('Tab');
+      if (ap(0)) this.mas('salto'); if (ap(1)) this.mas('planchazo'); if (ap(2)) this.mas('patada'); if (ap(3)) this.mas('usar'); if (ap(11)) this.tecla('Tab');
       for (const [l, i] of [[0, 6], [1, 7]]) { if (ap(i)) this.aprietaMano(l); else if (!b[i] && A[i]) this.sueltaMano(l); } // gatillos: manos
       if (ap(9)) this.alPausar?.();
     }
-    this.pad = b; return { y, i: b[4], d: b[5], c: b[10] || b[13] }; // LB y RB: pies
+    this.pad = b; return { x: z(p.axes[0] || 0), y: z(p.axes[1] || 0), c: b[5] || b[13], x2: b[4] }; // RB: agacharse, LB: hacerse el muerto
   }
   lee(dt) {
     const e = this.e, t = this.t, pad = this.joystick(dt), p = pad && this.usaPad ? pad : null, si = this.activo;
     if (t.ArrowLeft) this.gira(2.4 * dt, 0); if (t.ArrowRight) this.gira(-2.4 * dt, 0); if (t.ArrowUp) this.gira(0, 1.4 * dt); if (t.ArrowDown) this.gira(0, -1.4 * dt);
-    e.pieI = si && !!(t.KeyA || p?.i); e.pieD = si && !!(t.KeyD || p?.d);
-    e.adel = si && !!(t.KeyW || p?.y < -0.35); e.atras = si && !e.adel && !!(t.KeyS || p?.y > 0.35);
+    let ad = (t.KeyW ? 1 : 0) - (t.KeyS ? 1 : 0), de = (t.KeyD ? 1 : 0) - (t.KeyA ? 1 : 0); if (p) { ad -= p.y; de += p.x; } const l = Math.hypot(ad, de); if (l > 1) { ad /= l; de /= l; } if (!si) ad = de = 0;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw); e.mx = s * ad - c * de; e.mz = c * ad + s * de; // siempre según para dónde mira la cámara
+    e.flojo = si && !!(t.KeyX || p?.x2);
     e.agachado = si && !!(t.ShiftLeft || t.ShiftRight || (t.ControlLeft && this.completa) || p?.c);
     e.yaw = this.yaw; e.pitch = this.pitch + 0.14;
     // recién agarra cuando ya no puede ser un golpe

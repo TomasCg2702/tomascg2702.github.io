@@ -2,40 +2,19 @@
 import { V, add, sub, mul, norm, dist, distH, clamp, angDiff, fwdOf } from './math.js';
 import { ALTO } from './gladiador.js';
 
-const NIVEL = [ // torpe: cada cuánto le erra al ritmo de los pies
+const NIVEL = [ // torpe: cada cuánto se le enredan las patas
   { torpe: 0.3, react: 0.5, puño: 0.62, falla: 0.5, zafa: 2.2, ataca: 0.55, salta: 0.55 },
   { torpe: 0.12, react: 0.3, puño: 0.42, falla: 0.25, zafa: 3.6, ataca: 0.75, salta: 0.82 },
   { torpe: 0.03, react: 0.17, puño: 0.31, falla: 0.08, zafa: 5.5, ataca: 0.95, salta: 0.96 },
 ];
 const mas = (g, k) => { g.in[k] = (g.in[k] + 1) & 255; };
 
-// De "quiero ir para allá" a qué tecla apretar: un pie, el otro, inclinarse, cangrejo. Lo usan los bots y las pruebas.
+// de "quiero ir para allá" a la palanca. Lo usan los bots y las pruebas
 export function pasea(g, dt, torpe = 0) {
-  const e = g.in, b = g.bm, az = g.juego.azar, c = b.paso2 || (b.paso2 = { l: 0, t: 0, gap: 0, ap: false }), fw = fwdOf(e.yaw), m = Math.hypot(b.mx, b.mz);
-  const ad = m > 0.1 ? (b.mx * fw.x + b.mz * fw.z) / m : 0, la = m > 0.1 ? (b.mx * fw.z - b.mz * fw.x) / m : 0, B = g.bal, q = g.pie;
-  const trepa = g.trepa || g.sube, costado = !trepa && Math.abs(la) > 0.8 && m > 0.1;
-  e.adel = !!trepa && ad > 0; e.atras = !!trepa && ad < 0; e.pieI = e.pieD = false; e.agachado = !!b.bajo;
-  if (trepa) { c.ap = false; return; }
-  if (!g.enPiso && g.activo) { e.adel = ad > 0.3; e.atras = ad < -0.3; }
-  if (b.levanta > 0) { b.levanta -= dt; if (g.activo && !b.bajo) { e.pieI = !q.aire[1]; e.pieD = q.aire[1]; c.ap = false; return; } } // tronco: un pie arriba y a saltarlo
-  if (b.bajo && b.quieto) { c.ap = false; return; }
-  const quiere = m > 0.1 || Math.abs(B.l) > 0.55;
-  if (torpe && m > 0.1 && g.enPiso && (c.d = (c.d ?? 2) - dt) <= 0) { // de tanto en tanto se le va el equilibrio
-    c.d = (1.2 + az() * 2.6) / (torpe * 3 + 0.12); B.vl += (az() < 0.5 ? -1 : 1) * (1.6 + az() * 2); if (ad > 0) B.vf += 0.6 + az(); if (c.ap) c.t += 0.3 + az() * 0.6;
-  }
-  if (c.ap) { c.t -= dt; if (c.t <= 0) { c.ap = false; c.gap = 0.015 + az() * (0.04 + torpe * 0.25); } } else {
-    c.gap -= dt;
-    if (quiere && c.gap <= 0 && g.enPiso) {
-      if (costado) { const guia = la > 0 ? 0 : 1; c.l = c.l === guia && separados(g) > 0.5 ? 1 - guia : guia; } // el pie de ese lado abre, el otro junta
-      else c.l = Math.abs(B.l) > 0.55 ? (B.l > 0 ? 0 : 1) : az() < torpe * 0.35 ? c.l : 1 - c.l;
-      c.ap = true; c.t = (g.corto || (m > 0.1 && m < 0.6) ? 0.11 : 0.17) + az() * 0.05 + (az() < torpe * 0.5 ? 0.15 + az() * 0.6 : 0);
-    }
-  }
-  if (c.ap) { if (c.l) e.pieD = true; else e.pieI = true; }
-  if (costado) e.agachado = true; else if (m > 0.1) { e.adel = ad > 0.3 && m > 0.6 && B.f < 0.7; e.atras = ad < -0.3; if (ad < -0.3 && B.f < -0.7) { e.atras = false; e.adel = true; } }
-  if (m <= 0.1) { e.adel = B.f < -0.5; e.atras = B.f > 0.5; }
+  const e = g.in, b = g.bm, az = g.juego.azar, m = Math.hypot(b.mx, b.mz), k = m > 1 ? 1 / m : 1; e.mx = b.mx * k; e.mz = b.mz * k; e.agachado = !!b.bajo;
+  if (b.bajo && b.quieto) e.mx = e.mz = 0;
+  if (torpe && m > 0.6 && g.enPiso && (b.tTorpe = (b.tTorpe ?? 3) - dt) <= 0) { b.tTorpe = (2 + az() * 4) / (torpe * 3 + 0.1); g.bal.vl += (az() < 0.5 ? -1 : 1) * (2 + az() * 3.2); g.bal.vf += az() * 2; }
 }
-const separados = (g) => { const a = g.pie.p[0], b = g.pie.p[1]; return Math.hypot(a.x - b.x, a.z - b.z); };
 
 function grafo(m) {
   if (m.grafo) return m.grafo;
@@ -73,6 +52,7 @@ export function piensa(j, g, dt) {
   }
   const yo = g.pos(1), p0 = g.pos(0), pie = p0.y - ALTO;
   e.pitch = 0; b.bajo = false;
+  if (b.soga != null) { if (porSoga(j, g, b, dt, pie)) { pasea(g, dt); return; } b.soga = null; e.L = e.R = false; }
 
   // ---- decidir
   if (b.t <= 0) { b.t = N.react * (0.7 + az() * 0.8); decide(j, g, b, N); }
@@ -187,8 +167,24 @@ function decide(j, g, b, N) {
   b.modo = 'ir';
   b.obj = quien ? quien.pos(1) : c.p;
   if (quien && !g.esRival(quien)) b.obj = r && dr < 9 ? r.pos(1) : c.p;
+  const so = b.obj.y > 4 && yo.y < 3 && !b.cata && !g.trepa && az() < 0.22 ? j.sogas.findIndex((S) => distH(S.p, yo) < 3.2 && Math.abs(S.p.y - S.l - yo.y) < 1.6 && !S.n) : -1; if (so >= 0) { b.soga = so; b.tSoga = 14; b.colgo = b.arriba = false; b.ruta = null; return; }
   // la catapulta, si está lista y vale la pena
   if (yo.y < 2 && b.obj.y > 4 && !b.cata && az() < 0.12) { const k = j.catas.find((x) => x.listo <= 0 && distH(x.p, yo) < 11); if (k) b.cata = k; }
+}
+// subir por una soga: ir hasta abajo, saltar, trepar, hamacarse hacia la torre y soltarse en el aire
+function porSoga(j, g, b, dt, pie) {
+  const S = j.sogas[b.soga], e = g.in, p = g.pos(0), n = j.mapa.niveles; b.tSoga -= dt; if (b.tSoga < 0 || g.corona || g.sube) return false;
+  const c = norm(V(-S.p.x, 0, -S.p.z)); e.yaw += clamp(angDiff(e.yaw, Math.atan2(c.x, c.z)), -6 * dt, 6 * dt);
+  if (!g.trepa) {
+    if (b.colgo) { b.mx = c.x; b.mz = c.z; e.L = e.R = !g.enPiso; return !g.enPiso; } // ya saltó: a llegar al borde
+    const d = V(S.p.x - p.x, 0, S.p.z - p.z), l = Math.hypot(d.x, d.z); e.pitch = 0.5; b.mx = l > 0.25 ? d.x / l * Math.min(1, l) : 0; b.mz = l > 0.25 ? d.z / l * Math.min(1, l) : 0; e.L = e.R = l < 0.7;
+    if (l < 0.45 && g.enPiso && b.tS <= 0) { b.tS = 0.8; mas(g, 'salto'); } return l < 4.5;
+  }
+  if (!g.trepa.soga) return false; b.colgo = true; e.L = e.R = true;
+  if (!b.arriba) { e.pitch = 0.5; b.mx = Math.sin(e.yaw); b.mz = Math.cos(e.yaw); if (pie > (g.nivel ? n.N3 + 0.35 : n.N2 + 0.6) || g.agarre < 45) b.arriba = true; return true; }
+  const w = S.w.x * c.x + S.w.z * c.z, u = S.u.x * c.x + S.u.z * c.z, k = w >= 0 ? 1 : -1; b.mx = c.x * k; b.mz = c.z * k;
+  if ((w * S.L > 3.2 && u > 0.12 && u < 0.5) || g.agarre < 9) { b.mx = c.x; b.mz = c.z; mas(g, 'salto'); }
+  return true;
 }
 function pisable(j, p) { if (j.mapa.modo !== 'foso') return true; const z = baldosa(j, p); return !!z && z.est === 0; }
 
@@ -294,7 +290,7 @@ function esquivaAzotes(j, g, b, N, pie) {
   if (T && t.est && pie < 0.6 && !g.trepa && !g.sube) {
     const eta = (p.z - t.z) * t.dir / T.vel, dx = p.x - t.x;
     if (Math.abs(dx) < T.largo + 0.35 && eta > -0.05) {
-      if (t.est === 2 && eta < 0.42) { if (b.tr !== t.dio) { b.tr = t.dio; b.trN = -1; } if (b.trN !== j.tronco.dir * 9 + t.x) { b.trN = j.tronco.dir * 9 + t.x; if (j.azar() < N.salta) b.levanta = eta + 0.2; } }
+      if (t.est === 2 && eta < 0.3) { if (b.tr !== t.dio) { b.tr = t.dio; b.trN = -1; } if (b.trN !== j.tronco.dir * 9 + t.x) { b.trN = j.tronco.dir * 9 + t.x; if (j.azar() < N.salta) mas(g, 'salto'); } }
       else if (g.nivel > 0 && eta < 1.6) { b.mx = Math.sign(dx || 1); b.mz *= 0.3; } // correrse
     } else if (eta < 0) b.trN = -1;
   }

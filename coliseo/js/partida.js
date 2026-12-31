@@ -9,20 +9,20 @@ import { Directo } from './red/directo.js';
 import { Latido } from './red/latido.js';
 import { aBase64, deBase64, nuevoId } from './red/codigos.js';
 
-export const VERSION = 2, LUGARES = 6;
+export const VERSION = 3, LUGARES = 6;
 export const COLORES = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24], EQUIPOS = [0xd8342c, 0x2f6fe0];
 const BOTS = ['Brutus', 'Maximus', 'Cátulo', 'Flavio', 'Nerón', 'Gluteus', 'Craso', 'Tiberio', 'Panzus', 'Espartaco', 'Domicio', 'Rufo'];
 const SIN_SENAL = 2600, PASO = 1 / 60;
-const SUCESOS = ['golpe', 'golpazo', 'patada', 'armazo', 'caida', 'barra', 'pinchos', 'quemado', 'nocaut', 'despierta', 'cae', 'salta', 'aire', 'zumba', 'plancha', 'agarra', 'zafa', 'manotazo', 'resbala', 'subio', 'levanta', 'lanza', 'toma', 'metal', 'madera', 'rompe', 'mecha', 'bum', 'seRompeArma', 'corona', 'coronaCae', 'coronaVuelve', 'punto', 'victoria', 'ronda', 'cuenta', 'tic', 'empieza', 'lava', 'vuelve', 'regalo', 'pinchosAviso', 'pinchosSalen', 'catapulta', 'tiembla', 'cayoBaldosa', 'saltito', 'tropieza', 'patina', 'pisoton', 'zancadilla', 'tronco', 'troncoAviso', 'troncoSale', 'saltaTronco', 'sismoAviso', 'sismo', 'aguanto', 'prende', 'arde', 'bebe', 'furia', 'cesar'];
+const SUCESOS = ['golpe', 'golpazo', 'patada', 'armazo', 'caida', 'barra', 'pinchos', 'quemado', 'nocaut', 'despierta', 'cae', 'salta', 'aire', 'zumba', 'plancha', 'agarra', 'zafa', 'manotazo', 'resbala', 'subio', 'levanta', 'lanza', 'toma', 'metal', 'madera', 'rompe', 'mecha', 'bum', 'seRompeArma', 'corona', 'coronaCae', 'coronaVuelve', 'punto', 'victoria', 'ronda', 'cuenta', 'tic', 'empieza', 'lava', 'vuelve', 'regalo', 'pinchosAviso', 'pinchosSalen', 'catapulta', 'tiembla', 'cayoBaldosa', 'tropieza', 'patina', 'pisoton', 'zancadilla', 'tronco', 'troncoAviso', 'troncoSale', 'saltaTronco', 'sismoAviso', 'sismo', 'aguanto', 'prende', 'arde', 'bebe', 'furia', 'cesar'];
 const ahora = () => performance.now(), c2 = (x) => Math.round((x || 0) * 100) / 100;
 const cierraEv = (e) => [SUCESOS.indexOf(e.k), c2(e.x), c2(e.y), c2(e.z), e.a ?? -1, e.b ?? -1, c2(e.v)], abreEv = (l) => ({ k: SUCESOS[l[0]], x: l[1], y: l[2], z: l[3], a: l[4], b: l[5], v: l[6] });
 const nombre = (s) => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, 14) || 'Gladiador';
 export const cfgSana = (c = {}) => { const mapa = MAPAS[c.mapa] ? c.mapa : 'torre', n = (x, a, b, d) => (Number.isFinite(+x) ? Math.max(a, Math.min(b, Math.round(+x))) : d); return { mapa, total: n(c.total, 2, LUGARES, 4), nivel: n(c.nivel, 0, 2, 1), equipos: !!c.equipos, corto: !!c.corto }; };
 
-// ---- teclas: 16 bytes. Los golpes van como contadores, así que perder un paquete no pierde nada
-const TECLAS = ['L', 'R', 'agachado', 'pieI', 'pieD', 'adel', 'atras'], TOQUES = ['nL', 'nR', 'salto', 'patada', 'planchazo', 'usar'];
-function empacaEntrada(e, n) { const b = new ArrayBuffer(16), v = new DataView(b); v.setUint8(0, 2); v.setUint16(1, n); v.setInt16(3, Math.round(Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw)) * 10000)); v.setInt16(5, Math.round(e.pitch * 10000)); v.setUint8(7, TECLAS.reduce((n, k, i) => n | (e[k] ? 1 << i : 0), 0)); TOQUES.forEach((k, i) => v.setUint8(8 + i, e[k])); return b; }
-function abreEntrada(b, e) { const v = new DataView(b), f = v.getUint8(7); e.yaw = v.getInt16(3) / 10000; e.pitch = v.getInt16(5) / 10000; TECLAS.forEach((k, i) => { e[k] = !!(f & (1 << i)); }); TOQUES.forEach((k, i) => { e[k] = v.getUint8(8 + i); }); return e; }
+// ---- teclas: 16 bytes. Para dónde camina va en dos bytes. Los golpes van como contadores, así que perder un paquete no pierde nada
+const TECLAS = ['L', 'R', 'agachado', 'flojo'], TOQUES = ['nL', 'nR', 'salto', 'patada', 'planchazo', 'usar'];
+function empacaEntrada(e, n) { const b = new ArrayBuffer(16), v = new DataView(b); v.setUint8(0, 2); v.setUint16(1, n); v.setInt16(3, Math.round(Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw)) * 10000)); v.setInt16(5, Math.round(e.pitch * 10000)); v.setUint8(7, TECLAS.reduce((n, k, i) => n | (e[k] ? 1 << i : 0), 0)); TOQUES.forEach((k, i) => v.setUint8(8 + i, e[k])); v.setInt8(14, Math.round(e.mx * 127)); v.setInt8(15, Math.round(e.mz * 127)); return b; }
+function abreEntrada(b, e) { const v = new DataView(b), f = v.getUint8(7); e.yaw = v.getInt16(3) / 10000; e.pitch = v.getInt16(5) / 10000; TECLAS.forEach((k, i) => { e[k] = !!(f & (1 << i)); }); TOQUES.forEach((k, i) => { e[k] = v.getUint8(8 + i); }); e.mx = v.getInt8(14) / 127; e.mz = v.getInt8(15) / 127; return e; }
 
 class Base {
   constructor(o) { Object.assign(this, o); this.nom = nombre(this.nom); this.id = nuevoId(); this.sucesos = []; this.gente = null; this.n = 0; this.yo = 0; this.anda = 0; }
@@ -118,7 +118,7 @@ export class Invitado extends Base {
     const v = new DataView(b); if (v.getUint8(0) !== 1 || v.getUint8(1) !== this.n || !this.gente) return; const t = ahora(), en = this.mando.get(v.getUint16(2)); if (en) { const p = t - en; this.ping += (p - this.ping) * 0.1; } this.oyo = t; let f; try { f = abre(b, 4); } catch { return; } const u = this.buf[this.buf.length - 1]; if (u && f.tick <= u.tick) return; this.buf.push(f); if (this.buf.length > 40) this.buf.shift();
     const d = f.t - t / 1000; if (this.des == null) this.des = d; const dif = d - this.des; this.vibra += (Math.abs(dif) - this.vibra) * 0.06; this.des += dif * (dif > 0 ? 0.12 : 0.03);
   }
-  avanza(dt, entrada) { const t = ahora(); if (!this.gente || this.motivo || this.yo < 0) { if (this.anf && t - this.ultEnv > 1000) { this.ultEnv = t; this.rtc?.mandar(empacaEntrada(entradaVacia(), this.nada || 0)); } return; } const pies = TECLAS.reduce((n, k, i) => n | (entrada[k] ? 1 << i : 0), 0); if (t - this.ultEnv < (this.directo ? 15 : pies !== this.ultPies ? 35 : 90)) return; this.ultPies = pies; this.ultEnv = t; // un pie que sube o baja no puede esperar
+  avanza(dt, entrada) { const t = ahora(); if (!this.gente || this.motivo || this.yo < 0) { if (this.anf && t - this.ultEnv > 1000) { this.ultEnv = t; this.rtc?.mandar(empacaEntrada(entradaVacia(), this.nada || 0)); } return; } const pies = TECLAS.reduce((n, k, i) => n | (entrada[k] ? 1 << i : 0), 0) + (Math.round(entrada.mx * 2) + 2) * 100 + (Math.round(entrada.mz * 2) + 2) * 1000 + entrada.salto * 1e4; if (t - this.ultEnv < (this.directo ? 15 : pies !== this.ultPies ? 35 : 90)) return; this.ultPies = pies; this.ultEnv = t; // frenar, doblar, agarrar o saltar no pueden esperar
     this.sec = (this.sec + 1) & 65535 || 1; this.mando.set(this.sec, t); this.mando.delete((this.sec - 200 + 65536) & 65535); const b = empacaEntrada(entrada, this.sec); if (this.directo) this.rtc.mandar(b); else this.canal.mandar({ t: 'bin', b: aBase64(b), p: this.anf }, true); }
   // se dibuja un pelito en el pasado: lo justo para tener siempre dos fotos entre las que moverse
   foto() {

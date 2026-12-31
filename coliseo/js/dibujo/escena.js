@@ -25,7 +25,7 @@ export class Escena {
   dibuja(f, dt, yo, mira) {
     if (!this.s) return; this.t += dt;
     f.g.forEach((g, i) => { this.m[i].enSuelo = !(g.fl & (FL.cargado | FL.trepa)); this.m[i].pone(g, dt); });
-    this.mundo.pone(f, dt, this.m); this.camara(f, dt, yo, mira); this.ef.paso(dt, this.r.domElement.height * 0.9, f, this.m); this.r.render(this.s, this.cam);
+    this.mundo.pone(f, dt, this.m, this.cam); this.camara(f, dt, yo, mira); this.ef.paso(dt, this.r.domElement.height * 0.9, f, this.m); this.r.render(this.s, this.cam);
   }
   camara(f, dt, yo, mira) {
     const c = this.cam;

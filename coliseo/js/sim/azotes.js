@@ -1,7 +1,6 @@
-// Los azotes de la arena. Todos juegan con lo mismo: los pies y el equilibrio.
-// Aceite que patina y se prende, braseros, el tronco (se salta con un pie en el aire), el terremoto (se aguanta con los dos apoyados o agachado), el vino y el favor de Roma.
-import { V, add, mul, mad, distH, clamp, fwdOf, dist } from './math.js';
-import { inclinado } from './pies.js';
+// Los azotes de la arena: aceite (corriendo te caés, agachado pasás) que además se prende, braseros, el tronco (se salta),
+// el terremoto (se aguanta quieto, agachado o agarrado de algo), pisar cabezas, el vino y el favor de Roma.
+import { V, add, mul, mad, distH, clamp, fwdOf, lenH, norm } from './math.js';
 import { ALTO } from './gladiador.js';
 
 const RADIO = { aceite: 1.15, fuego: 1.05 }, DURA = { aceite: 18, fuego: 7 };
@@ -36,23 +35,21 @@ export function quema(j, g, de) {
   g.arde = Math.max(g.arde, 2.4);
 }
 
-// ---- lo que pasa cuando un pie se apoya
-export function pisada(j, g, l, p, fuerte) {
-  if (j.fase !== 'juego') return;
-  for (const c of j.charcos) if (c.tipo === 'aceite' && distH(c.p, p) < c.r && Math.abs(c.p.y - p.y) < 0.3) { patina(j, g); break; }
-  for (const o of j.g) { // pisotón en la cara al que está en el piso
-    if (o === g || o.eliminado || o.activo || o.cargadoPor || !(o.pisadoT < j.t) || (g.eq >= 0 && g.eq === o.eq)) continue;
-    const k = [2, 1, 0].find((n) => { const q = o.pos(n); return distH(q, p) < 0.34 && q.y - p.y < 0.6 && q.y > p.y - 0.2; }); if (k == null) continue;
-    o.pisadoT = j.t + 0.5; const f = fwdOf(g.yaw);
-    o.recibe({ daño: fuerte ? 13 : 8, dv: V(f.x * 0.8, 1.6, f.z * 0.8), piso: 0.55, de: g, tipo: 'pisoton', en: o.pos(k), parte: k }); g.bal.vf += 0.5; break;
+// ---- caerle encima a alguien: parado, en la cabeza; tirado, donde caiga. Y rebotás
+export function pisotea(j, g) {
+  if (j.fase !== 'juego' || g.carga) return; const p = g.pies();
+  for (const o of j.g) {
+    if (!g.esRival(o) || o.cargadoPor || !(o.pisadoT < j.t)) continue;
+    const k = (o.activo ? [2] : [2, 1, 0]).find((n) => { const q = o.pos(n), dy = p.y - q.y; return distH(q, p) < (o.activo ? 0.46 : 0.42) && dy < 0.4 && dy > -0.3; }); if (k == null) continue;
+    o.pisadoT = j.t + 0.7; const f = fwdOf(g.yaw), v = g.vel();
+    o.recibe({ daño: o.activo ? 12 : 10, dv: V(f.x * 1.4, o.activo ? -0.5 : 1.4, f.z * 1.4), piso: 0.75, de: g, tipo: 'pisoton', en: o.pos(k), parte: k }); g.empuja(V(0, 5.4 - v.y, 0)); g.caidaV = 0; g.saltoT = 0.15; return;
   }
 }
 function patina(j, g) {
-  if (g.patinoT > j.t) return; g.patinoT = j.t + 0.7;
-  const b = g.bal, s = Math.sign(b.l || (j.azar() - 0.5)) || 1, fw = fwdOf(g.yaw), iz = V(fw.z, 0, -fw.x), k = g.in.agachado ? 0.45 : 1, m = g.in.atras ? -1 : 1;
-  g.pie.pat = 0.55; for (const p of g.pie.p) { p.x += fw.x * 0.25 * m; p.z += fw.z * 0.25 * m; }
-  g.empuja(add(mul(fw, 2.6 * m * k), mul(iz, 1.7 * s * k))); b.vl += s * 2.3 * k; b.vf -= 1.5 * k * m;
-  j.ev('patina', g.pies(), { b: g.i });
+  if (g.patinoT > j.t || !g.enPiso || g.in.agachado) return; const v = g.vel(), sp = lenH(v); if (sp < 1.3) return; g.patinoT = j.t + 0.9;
+  const b = g.bal, s = j.azar() < 0.5 ? -1 : 1, d = norm(V(v.x, 0, v.z)), la = V(d.z * s, 0, -d.x * s); j.ev('patina', g.pies(), { b: g.i });
+  g.pie.pat = 0.6; g.empuja(add(mul(d, 1.6), mul(la, 1.4))); b.vl += s * 3; b.vf -= 2.4;
+  if (sp > 3.4 && !(g.seguroT > 0)) { for (const k of [7, 8, 9, 10]) g.b[k].applyImpulse(mul(d, g.b[k].mass() * 3), true); g.tropieza(norm(add(mul(d, -0.5), mul(la, 0.4)))); } // corriendo: las patas para adelante y la espalda al piso
 }
 
 // ---- favor de Roma
@@ -82,7 +79,7 @@ export function pasoAzotes(j, dt) {
     if (g.borracho > 0) g.borracho -= dt;
     if (g.arde > 0) {
       g.arde -= dt; if (!g.ko) { g.vida -= 5 * dt; g.sinDaño = 0; if (g.vida <= 0) { g.vida = 0; g.nocaut(g.ultimoDeT > 0 ? j.g[g.ultimoDe] : null); } }
-      if (g.activo && g.enPiso) g.bal.vl += Math.sin(j.t * 21 + g.i) * 5 * dt; // baila
+      if (g.activo && g.enPiso) g.bal.vl += Math.sin(j.t * 21 + g.i) * 26 * dt; // baila
     }
   }
   charcos(j, dt); tronco(j, dt); sismo(j, dt);
@@ -94,6 +91,7 @@ function charcos(j, dt) {
     if (c.t <= 0) { j.charcos.splice(i, 1); continue; }
     for (const g of j.g) {
       if (g.eliminado || g.cargadoPor || !encimaDe(c, g, c.tipo === 'fuego' ? 0.05 : 0.3)) continue;
+      if (c.tipo === 'aceite' && j.fase === 'juego' && encimaDe(c, g, -0.1)) patina(j, g);
       if (c.tipo === 'fuego') quema(j, g, c.de >= 0 && c.de !== g.i ? j.g[c.de] : null); else if (g.arde > 0) { prendeCharco(j, c, null); break; }
     }
     if (c.tipo === 'fuego') for (const o of j.cosas) if (o.tipo === 'bomba' && o.b && !o.mecha && distH(o.b.translation(), c.p) < c.r + 0.3 && Math.abs(o.b.translation().y - c.p.y) < 0.9) j.prende(o, 0.9);
@@ -108,11 +106,9 @@ function tronco(j, dt) {
   if (Math.abs(z.z) > T.desde + 0.3) { z.est = 0; z.t = 14 + j.azar() * 8; j.ev('rompe', V(z.x, 0.3, z.z), { a: -1, v: 0 }); return; }
   for (const g of j.g) {
     if (g.eliminado || g.cargadoPor || z.dio.has(g)) continue;
-    const p = g.pos(0), y = g.activo ? Math.max(p.y - ALTO, 0) : p.y - 0.25; if (Math.abs(p.x - z.x) > T.largo + 0.18 || Math.abs(p.z - z.z) > 0.55 || y > 2 * T.r + 0.1) continue;
+    const p = g.pos(0), y = g.activo ? Math.max(p.y - ALTO, 0) : p.y - 0.25; if (Math.abs(p.x - z.x) > T.largo + 0.18 || Math.abs(p.z - z.z) > 0.55 || y > 2.2 || g.trepa || (!g.activo && y > 2 * T.r + 0.1)) continue;
     z.dio.add(g);
-    if (g.activo && (!g.enPiso ? y > 0.3 : Math.max(g.pie.alza[0], g.pie.alza[1]) > 0.2)) { // tenía el pie arriba: lo salta
-      if (g.enPiso) { g.empuja(V(0, 4.6 - g.vel().y, 0)); g.saltoT = 0.2; g.enPiso = false; } g.bal.vl += j.azar() < 0.5 ? -1.2 : 1.2; j.ev('saltaTronco', p, { b: g.i }); j.favorA(g, 14);
-    } else g.recibe({ daño: 15, dv: V((j.azar() - 0.5) * 2, 4.4, z.dir * 5), piso: 0.9, tipo: 'tronco', de: g.ultimoDeT > 0 ? j.g[g.ultimoDe] : null, parte: 0 });
+    if (g.activo && !g.enPiso && y > 0.28) { j.ev('saltaTronco', p, { b: g.i }); j.favorA(g, 14); } else g.recibe({ daño: 15, dv: V((j.azar() - 0.5) * 2, 4.4, z.dir * 5), piso: 0.9, tipo: 'tronco', de: g.ultimoDeT > 0 ? j.g[g.ultimoDe] : null, parte: 0 });
   }
   for (const c of [...j.cosas]) { // y se lleva puesto lo que encuentra
     if (!c.b || c.enMano || c.cargada || z.dio.has(c)) continue; const p = c.b.translation(); if (Math.abs(p.x - z.x) > T.largo + c.radio || Math.abs(p.z - z.z) > 0.3 + c.radio || p.y > 1.1) continue;
@@ -127,10 +123,10 @@ function sismo(j, dt) {
     if (g.eliminado) continue; if (!g.activo) { z.cayo.add(g); continue; }
     if (g.trepa) { const n = g.manos.filter((m) => m.en).length; if (n < 2 && !g.sube) g.sueltaManos(0.6); else g.agarre -= 13 * dt; continue; }
     if (!g.enPiso) continue;
-    const q = g.pie, pata = q.aire[0] ? 1 : q.aire[1] ? -1 : 0, k = g.in.agachado ? 0.1 : pata ? 1 : 0.3;
-    g.bal.vl += ((pata || Math.sin(j.t * 6 + g.i)) * 8.5 + Math.sin(j.t * 37 + g.i) * 14) * k * dt; g.bal.vf += Math.cos(j.t * 5 + g.i * 2) * 7 * k * dt;
+    const corre = lenH(g.vel()) > 1.2, k = g.in.agachado ? 0.12 : corre ? 1 : 0.55; g.sismoT = g.in.agachado || !corre ? Math.max(0, g.sismoT - dt) : g.sismoT + dt;
+    g.bal.vl += (Math.sin(j.t * 6 + g.i) * 9 + Math.sin(j.t * 37 + g.i) * 22) * k * dt; g.bal.vf += Math.cos(j.t * 5 + g.i * 2) * 12 * k * dt;
+    if (g.sismoT > 0.4 && !(g.seguroT > 0)) { g.sismoT = 0; z.cayo.add(g); g.tropieza(norm(g.va)); } // correr con el piso moviéndose, no
   }
   for (const c of j.cosas) if (c.b && !c.enMano && !c.cargada && j.azar() < dt * 2.2 && Math.abs(c.b.linvel().y) < 0.5) c.b.setLinvel(V((j.azar() - 0.5) * 1.6, 1.8, (j.azar() - 0.5) * 1.6), true);
   if (z.t <= 0) { z.est = 0; z.t = 32 + j.azar() * 14; for (const g of j.g) if (g.activo && !z.cayo.has(g)) { j.favorA(g, 12); j.ev('aguanto', g.pos(1), { b: g.i }); } }
 }
-void dist; void inclinado;

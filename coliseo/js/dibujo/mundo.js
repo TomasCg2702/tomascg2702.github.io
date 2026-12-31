@@ -46,7 +46,7 @@ export class Mundo {
       hierro: std({ color: 0x6a6d74, roughness: 0.42, metalness: 0.85 }),
       oro: std({ color: 0xffc94d, roughness: 0.24, metalness: 1, emissive: 0x5a3500, emissiveIntensity: 0.55 }),
     };
-    this.luces(render); this.tribunas(); this.piso(); this.piezas(); this.trampas(); this.cosas = new Map(); this.charcos = new Map(); this.hazCorona(); this.hazTronco();
+    this.luces(render); this.tribunas(); this.piso(); this.piezas(); this.trampas(); this.cosas = new Map(); this.charcos = new Map(); this.hazCorona(); this.hazTronco(); this.hazSogas();
   }
   pon(geo, mat, sombra = true, padre = this.g) { const m = new THREE.Mesh(geo, mat); m.castShadow = sombra; m.receiveShadow = true; padre.add(m); return m; }
 
@@ -171,7 +171,7 @@ export class Mundo {
   templa(raiz) { raiz.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial && !m.userData.templado) { m.userData.templado = 1; m.envMapIntensity *= this.env; } }); }
 
   // ---- cada cuadro
-  pone(f, dt, munecos) {
+  pone(f, dt, munecos, cam) {
     this.uT.value += dt; this.animo = Math.max(0.05, this.animo - dt * 0.35); this.uE.value += (Math.min(1, this.animo) - this.uE.value) * Math.min(1, dt * 6);
     if (this.luzLava) this.luzLava.intensity = 100 + Math.sin(this.uT.value * 3.1) * 14 + Math.sin(this.uT.value * 7.7) * 8;
     this.pin.forEach((k, i) => { const e = f.pinchos[i], q = e === 2 ? 0.0 : e === 1 ? -0.5 + Math.sin(this.uT.value * 50) * 0.02 : -0.68; k.position.y += (q - k.position.y) * Math.min(1, dt * (e === 2 ? 40 : 12)); k.material.emissiveIntensity = e === 1 ? 0.8 : 0; k.visible = k.position.y > -0.64; });
@@ -187,11 +187,35 @@ export class Mundo {
     for (const [id, o] of this.charcos) if (!hay.has(id)) { this.g.remove(o.m); o.m.material.dispose(); this.charcos.delete(id); }
     // el tronco que rueda, y la franja que avisa por dónde viene
     if (this.tronco) { const z = f.tronco, T = this.mapa.tronco; this.tronco.visible = !!z && z.est === 2; this.franja.visible = !!z && z.est === 1; if (z) { this.tronco.position.set(z.x, T.r, z.z); this.tronco.rotation.x = z.giro; this.franja.position.x = z.x; this.franja.rotation.y = z.z < 0 ? 0 : Math.PI; this.franja.material.opacity = 0.45 + 0.35 * Math.sin(this.uT.value * 14); this.franja.material.map.offset.y += dt * 1.6; } }
+    this.poneSogas(f.sogas, cam?.position);
     if (this.corona && f.corona) {
       const c = f.corona, k = this.corona, t = this.uT.value;
       if (c.en === 1 && munecos[c.de]?.vivo) { const h = munecos[c.de].h.head; h.updateWorldMatrix(true, false); k.position.set(0, 0.2, 0.0).applyQuaternion(munecos[c.de].cuerpos[2]).add(munecos[c.de].punto('head')); k.quaternion.copy(munecos[c.de].cuerpos[2]); } else { k.position.set(c.x, c.y + (c.en === 0 ? 0.08 * Math.sin(t * 2) : 0), c.z); if (c.en === 0) k.rotation.set(0, t * 1.2, 0); else if (c.q) k.quaternion.set(...c.q); }
       this.haz.position.set(k.position.x, k.position.y + 8, k.position.z); this.haz.material.opacity = c.en === 1 ? 0.35 : 0.8;
     }
+  }
+  // sogas con nudos, colgadas de cables que cruzan de tribuna a tribuna
+  hazSogas() {
+    const L = this.mapa.sogas || [], N = (this.nSoga = 16), t = [], alto = 13.1 + (this.foso ? -0.1 : 0), lejos = this.mapa.radio + 9.6;
+    for (const [x, y, z] of L) {
+      const r = Math.hypot(x, z) || 1, dx = -z / r, dz = x / r, m = Math.sqrt(lejos * lejos - r * r), p = []; for (let k = -10; k <= 10; k++) { const u = k / 10; p.push(v3(x + dx * m * u, y + (alto - y) * Math.pow(Math.abs(u), 1.5), z + dz * m * u)); }
+      t.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 40, 0.04, 5)); const a = new THREE.TorusGeometry(0.1, 0.035, 6, 12); a.translate(x, y - 0.06, z); t.push(a);
+    }
+    if (!L.length) return; this.pon(junta(t), new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.95 }), false);
+    const c = new THREE.CylinderGeometry(0.05, 0.05, 1, 8, 1, true); c.translate(0, -0.5, 0); const k = new THREE.SphereGeometry(0.1, 9, 7); k.scale(1, 0.8, 1); const mat = new THREE.MeshStandardMaterial({ color: 0xf0c884, roughness: 0.9, emissive: 0x4a2c08, emissiveIntensity: 0.5 });
+    this.sogaT = new THREE.InstancedMesh(c, mat, L.length * N); this.sogaN = new THREE.InstancedMesh(k, mat, L.length * 8); for (const o of [this.sogaT, this.sogaN]) { o.castShadow = true; o.frustumCulled = false; this.g.add(o); }
+  }
+  poneSogas(S, ojo) { // pegada a la cámara se afina, para no tapar
+    const fina = (q) => (ojo ? Math.max(0.12, Math.min(1, (q.distanceTo(ojo) - 1.2) / 3)) : 1);
+    if (!this.sogaT || !S) return; const N = this.nSoga, m = new THREE.Matrix4(), q = new THREE.Quaternion(), ab = v3(0, -1, 0), d = v3(), p = v3(), uno = v3(1, 1, 1), e = v3();
+    this.mapa.sogas.forEach(([x, y, z, l], i) => {
+      const [ux, uz, s] = S[i] || [0, 0, 0], uy = -Math.sqrt(Math.max(0.05, 1 - ux * ux - uz * uz)), paso = l / N, cada = l / 8; p.set(x, y, z); let nudo = 1;
+      for (let k = 0; k < N; k++) { // tensa hasta las manos; de ahí para abajo cuelga
+        const a = k * paso, w = s ? Math.max(0, Math.min(1, (a - s) / 1.1)) : a / l * 0.25; d.set(ux * (1 - w), uy * (1 - w) - w, uz * (1 - w)).normalize(); q.setFromUnitVectors(ab, d); const g = fina(p); m.compose(p, q, e.set(g, paso * 1.03, g)); this.sogaT.setMatrixAt(i * N + k, m);
+        while (nudo <= 8 && nudo * cada <= a + paso + 1e-4) { const o = nudo * cada - a; e.copy(p).addScaledVector(d, o); m.compose(e, q, uno.setScalar(fina(e))); this.sogaN.setMatrixAt(i * 8 + nudo - 1, m); nudo++; } p.addScaledVector(d, paso);
+      }
+    });
+    this.sogaT.instanceMatrix.needsUpdate = this.sogaN.instanceMatrix.needsUpdate = true;
   }
   hazTronco() {
     const T = this.mapa.tronco; if (!T) return; const L = T.largo, cu = new THREE.CylinderGeometry(T.r, T.r, L * 2, 14); cu.rotateZ(Math.PI / 2); const an = []; for (const s of [-0.82, 0, 0.82]) { const a = new THREE.CylinderGeometry(T.r + 0.025, T.r + 0.025, 0.12, 14); a.rotateZ(Math.PI / 2); a.translate(s * L, 0, 0); an.push(a); }

@@ -62,7 +62,6 @@ export class Sonido {
       case 'madera': T(al('pique', 3), { v: 0.6, t: 0.6 }); break;
       case 'rompe': T(al('choque', 2), { v: 0.85, t: e.v === 1 ? 1.7 : e.v === 2 ? 0.7 : 0.9 }); if (e.v === 2) T(al('chapa', 4), { v: 0.7, t: 0.7 }); break;
       case 'tropieza': T(al('pirueta', 2), { v: 0.45, t: 0.7 }); break;
-      case 'saltito': T(al('salto', 2), { v: 0.2, t: 0.8, eco: 0.1 }); break;
       case 'patina': this.soplo(1400, 420, 0.4, 0.4 * mio, p); this.tono(620, 240, 0.32, 0.08 * mio, 'triangle'); break;
       case 'pisoton': T(al('pelotazo', 2), { v: 0.95, t: 0.75 }); T(al('caida', 3), { v: 0.6, t: 0.9 }); break;
       case 'zancadilla': T(al('pirueta', 2), { v: 0.6, t: 0.9 }); break;

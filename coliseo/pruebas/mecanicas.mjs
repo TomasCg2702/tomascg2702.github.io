@@ -4,7 +4,6 @@ import { Juego } from '../js/sim/juego.js';
 import { ALTO, S } from '../js/sim/gladiador.js';
 import { V, dist, distH, angDiff } from '../js/sim/math.js';
 import { pasea } from '../js/sim/bots.js';
-import { inclinado } from '../js/sim/pies.js';
 await R.init();
 let mal = 0; const ve = process.argv.includes('-v');
 const ok = (que, bien, dato = '') => { if (!bien) mal++; console.log((bien ? '  bien  ' : '  MAL   ') + que + (dato !== '' ? '  [' + dato + ']' : '')); };
@@ -17,7 +16,7 @@ function arma(mapa, n, donde, cfg = {}) {
   j.hubo = (k) => j.visto.filter((e) => e.k === k).length;
   return j;
 }
-// pie(g).mx / .mz: para dónde quiere ir; pasea() lo traduce a los botones de los pies
+// pie(g).mx / .mz: para dónde quiere ir
 const pie = (g) => (g.bm ||= { mx: 0, mz: 0 });
 const guia = (g) => { const b = g.bm; if (!b || g.libre) return; if (Math.hypot(b.mx, b.mz) > 0.1 && !g.fijo) g.in.yaw += Math.max(-0.2, Math.min(0.2, angDiff(g.in.yaw, Math.atan2(b.mx, b.mz)))); pasea(g, 1 / 60); };
 const toca = (g, k) => { g.in[k] = (g.in[k] + 1) & 255; };
@@ -32,8 +31,12 @@ const toca = (g, k) => { g.in[k] = (g.in[k] + 1) & 255; };
 { // caminar, frenar, saltar
   const j = arma('torre', 1, [[-6, 0, 12]]); const g = j.g[0]; pie(g).mx = 1; j.corre(1.2);
   ok('camina a velocidad', g.pos(0).x + 6 > 2.8 && g.pos(0).x + 6 < 6, (g.pos(0).x + 6).toFixed(1) + ' m en 1.2 s'); const x = g.pos(0).x; pie(g).mx = 0; j.corre(0.9);
-  ok('frena rápido', Math.abs(g.vel().x) < 0.6 && g.pos(0).x - x < 1, (g.pos(0).x - x).toFixed(2) + ' m');
+  ok('frena rápido', Math.abs(g.vel().x) < 0.3 && g.pos(0).x - x < 0.8, (g.pos(0).x - x).toFixed(2) + ' m');
   let top = 0; toca(g, 'salto'); j.corre(1, () => { top = Math.max(top, g.pos(0).y - ALTO); }); ok('salta más de 1 m', top > 1 && top < 1.6, top.toFixed(2)); ok('vuelve a pararse', g.enPiso && g.activo);
+}
+{ // llevarse por delante cosas sueltas y rivales no te hace volar
+  for (const que of ['barril', 'cajon', 'anfora', 'brasero', 'rival']) { const j = arma('torre', 2, [[-6, 0, 12], que === 'rival' ? [-3.5, 0, 12] : [0, 0, -12]]), g = j.g[0]; for (const c of [...j.cosas]) { const t = c.b?.translation(); if (t && Math.abs(t.z - 12) < 2 && c.arma == null) c.b.setTranslation({ x: 0, y: 0.6, z: -11 }, true); } if (que !== 'rival') j.creaCosa(que, V(-3.5, 0.45, 12)); j.corre(0.5); pie(g).mx = 1; let top = 0, vy = 0; j.corre(1.6, () => { top = Math.max(top, g.pos(0).y - ALTO); vy = Math.max(vy, g.vel().y); });
+    ok('correr contra ' + que + ' no te catapulta', top < 0.45 && vy < 3, 'subió ' + top.toFixed(2) + ', ' + vy.toFixed(1) + ' m/s'); }
 }
 { // subir la escalera caminando
   const j = arma('torre', 1, [[1.1, 0, 10, Math.PI]]); const g = j.g[0]; pie(g).mz = -1; j.corre(2.2); ok('sube la escalera sin saltar', g.pies().y > 1.05, g.pies().y.toFixed(2));
@@ -98,24 +101,43 @@ for (const ko of [true, false]) { // levantar y tirar
   g.in.L = g.in.R = false; g.reinicia(V(0, 0, 7.6), 0); pie(g).mz = 1; j.corre(2); if (ve) console.log(JSON.stringify(j.visto.filter((e) => ['lava', 'ronda', 'subio', 'regalo', 'bum'].includes(e.k)))); ok('la lava elimina y termina la ronda', g.eliminado && j.hubo('ronda') === 1);
   j.corre(5); ok('arranca la ronda siguiente con todos', !g.eliminado && j.ronda === 2 && g.activo);
 }
-{ // pies y equilibrio
-  const solo = (x = 0) => { const j = arma('torre', 1, [[-9, 0, 12.4, Math.PI / 2]]); j.g[0].libre = true; j.tronco.t = j.sismo.t = 99; void x; return [j, j.g[0], j.g[0].in]; };
-  let [j, g, e] = solo(); e.pieI = true; j.corre(0.25); ok('A levanta el pie izquierdo', g.pie.aire[0] && !g.pie.aire[1] && g.pie.alza[0] > 0.2, g.pie.alza[0].toFixed(2)); const x = g.pos(0).x; e.pieI = false; j.corre(0.3); ok('soltar lo apoya más adelante', !g.pie.aire[0] && g.pos(0).x > x + 0.2, (g.pos(0).x - x).toFixed(2) + ' m');
-  [j, g, e] = solo(); e.pieI = true; j.corre(0.5); e.pieD = true; j.corre(0.4); ok('los dos pies a la vez: saltito', j.hubo('saltito') === 1);
-  [j, g, e] = solo(); e.pieI = true; j.corre(0.2); e.pieD = true; j.corre(0.05); e.pieI = false; j.corre(0.2); ok('encimar un toque no es saltito', !j.hubo('saltito') && g.pie.aire[1]);
-  [j, g, e] = solo(); e.pieI = true; j.corre(0.2); e.pieI = false; j.corre(0.12); e.pieI = true; j.corre(0.05); ok('mismo pie dos veces: se enreda', g.pie.mal[0] > 0);
-  [j, g, e] = solo(); e.adel = true; j.corre(3); ok('inclinarse solo no te tira', g.activo && g.bal.f > 0.2, g.bal.f.toFixed(2)); g.recibe({ daño: 1, dv: V(4.5, 0, 0) }); e.pieI = true; j.corre(1.2); ok('empujado por atrás, inclinado y en una pata: al piso', j.hubo('tropieza') === 1);
-  [j, g, e] = solo(); e.agachado = true; const z0 = g.pos(0).z; j.corre(3, (t) => { const n = Math.floor(t / 0.24), q = t - n * 0.24 < 0.2; e.pieI = q && n % 2 === 0; e.pieD = q && n % 2 === 1; }); ok('cangrejo hacia la izquierda', z0 - g.pos(0).z > 1.5 && Math.abs(g.pos(0).x + 9) < 1, (z0 - g.pos(0).z).toFixed(1) + ' m');
+{ // andar: los pies van solos y no patinan
+  const j = arma('torre', 1, [[-9, 0, 12.4, 0]]); const g = j.g[0]; j.tronco.t = j.sismo.t = 99; pie(g).mx = 1; let pasos = 0, a = 0, resbala = 0, p = null; j.corre(2.4, (t) => { const b = (g.pie.aire[0] ? 1 : 0) | (g.pie.aire[1] ? 2 : 0); if (a & ~b) pasos++; a = b; if (t > 0.8 && !g.pie.aire[0]) { if (p) resbala = Math.max(resbala, Math.abs(g.pie.p[0].x - p)); p = g.pie.p[0].x; } else p = null; });
+  ok('camina alternando los pies', pasos > 8 && pasos < 20, pasos + ' pasos'); ok('el pie apoyado queda clavado', resbala < 0.06, resbala.toFixed(3)); ok('corre derecho', Math.abs(g.pos(0).z - 12.4) < 0.4 && g.activo, (g.pos(0).z - 12.4).toFixed(2)); ok('el cuerpo mira para donde camina', Math.abs(angDiff(g.yaw, Math.PI / 2)) < 0.1);
+  pie(g).mx = 0; j.corre(1.2); ok('parado junta los pies y se queda quieto', !g.pie.aire[0] && !g.pie.aire[1] && Math.hypot(g.bal.f, g.bal.l) < 0.05);
+  g.in.flojo = true; j.corre(0.8); ok('hacerse el muerto', !g.activo && g.pos(1).y < 0.9, g.pos(1).y.toFixed(2)); g.in.flojo = false; j.corre(1.2); ok('y volver a pararse sin quedar invencible', g.activo && g.pos(2).y > 1.4 && g.seguroT <= 0);
 }
-for (const [nom, baja, bajo, da] of [['la barra alta te peina si estás parado', 0, 0, 1], ['la barra alta se pasa agachado', 0, 1, 0]]) { const j = arma('foso', 1, [[4, 0, 0, 0]]), g = j.g[0]; g.libre = true; j.tronco.t = j.sismo.t = 999; j.jugado = 20; j.barra.a = Math.PI / 2 - 0.7 - Math.PI; j.barra.v = 0.9; void baja; g.in.agachado = !!bajo; j.corre(1.5); ok(nom, (j.hubo('barra') > 0) === !!da, j.hubo('barra')); }
+{ // los brazos siguen la mirada
+  const j = arma('torre', 1, [[10, 0, 11, 0]]); const g = j.g[0], e = g.in; e.L = e.R = true; e.pitch = 0.75; j.corre(0.7); const h = g.puño(0).y; e.pitch = -0.8; j.corre(0.7); ok('mirando arriba levanta los brazos y abajo los baja', h > g.pos(2).y + 0.1 && g.puño(0).y < g.pos(1).y - 0.2, h.toFixed(2) + ' / ' + g.puño(0).y.toFixed(2));
+}
+{ // trepar estilo Human: solo con los brazos y la mirada, sin caminar
+  const j = arma('torre', 1, [[0.8, 1.2, 4.42, Math.PI]]); const g = j.g[0], e = g.in; j.pinchos.length = 0; e.L = e.R = true; e.pitch = 0.6; j.corre(0.35); toca(g, 'salto'); j.corre(0.8); const col = !!g.trepa && !g.enPiso; e.pitch = -0.75; j.corre(1.6); ok('se cuelga mirando arriba y sube mirando abajo', col && g.pies().y > 3, (col ? '' : 'no se colgó ') + g.pies().y.toFixed(2));
+}
+{ // de costado por el borde
+  const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]]); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto'); j.corre(1); g.fijo = true; const x = g.pos(0).x; pie(g).mx = 1; j.corre(1.8); ok('colgado se corre de costado', !!g.trepa && g.pos(0).x - x > 1.2, (g.pos(0).x - x).toFixed(2) + ' m'); pie(g).mx = -1; j.corre(1.8); ok('y vuelve', !!g.trepa && Math.abs(g.pos(0).x - x) < 0.8, (g.pos(0).x - x).toFixed(2) + ' m');
+}
+{ // sogas
+  const cuelga = (mapa, x, y, z, yaw) => { const j = arma(mapa, 1, [[x, y, z, yaw]]); const g = j.g[0]; j.tronco.t = j.sismo.t = 99; j.pinchos.length = 0; j.mapa = { ...j.mapa, barra: null }; g.fijo = true; g.in.L = g.in.R = true; g.in.pitch = 0.5; toca(g, 'salto'); j.corre(0.6); g.in.pitch = 0; return [j, g]; };
+  let [j, g] = cuelga('torre', 3, 1.2, 5.35, Math.PI); ok('salta y se cuelga de la soga', !!g.trepa?.soga && !g.enPiso, g.pies().y.toFixed(2)); let y = g.pos(0).y;
+  j.corre(1.5); ok('queda colgado quieto', !!g.trepa?.soga && Math.abs(g.pos(0).y - y) < 0.5 && Math.hypot(g.pos(0).x - 3, g.pos(0).z - 5) < 0.6, Math.hypot(g.pos(0).x - 3, g.pos(0).z - 5).toFixed(2)); y = g.pos(0).y;
+  g.in.pitch = 0.5; pie(g).mz = -1; j.corre(2); ok('trepa por la soga mirando arriba', g.pos(0).y > y + 2, '+' + (g.pos(0).y - y).toFixed(2) + ' m'); y = g.pos(0).y; g.in.pitch = -0.7; j.corre(0.7); ok('se desliza mirando abajo', g.pos(0).y < y - 0.9, (g.pos(0).y - y).toFixed(2) + ' m');
+  [j, g] = cuelga('foso', 4.81, 0, 4.81 + 0.3, Math.PI); let a = 0; j.corre(7, () => { const S = j.sogas[0]; pie(g).mx = S.w.x >= 0 ? 1 : -1; pie(g).mz = 0; a = Math.max(a, Math.abs(g.pos(0).x - 4.81)); g.agarre = 100; }); ok('se hamaca acompañando el envión', a > 2.4, a.toFixed(2) + ' m'); ok('sigue colgado', !!g.trepa?.soga);
+  j.corre(3, () => { const S = j.sogas[0]; g.agarre = 100; pie(g).mx = S.w.x >= 0 ? 1 : -1; if (S.w.x * S.L > 3 && Math.abs(S.u.x) < 0.25 && !g.salio) { g.salio = [g.pos(0).x, g.vel().x]; toca(g, 'salto'); g.in.L = g.in.R = false; } }); ok('sale volando con el envión', !!g.salio && g.salio[1] > 2.5, g.salio?.[1].toFixed(1) + ' m/s');
+}
+{ // llevar, apoyar y pisar cabezas
+  const j = arma('torre', 1, [[4, 0, 10.5, Math.PI / 2]]); const g = j.g[0], e = g.in; j.cosas.slice().forEach((c) => j.borraCosa(c)); const c = j.creaCosa('cajon', V(5, 0.5, 10.5)); j.corre(0.4); e.L = e.R = true; j.corre(0.8); const alto = c.b.translation().y; e.pitch = -0.7; j.corre(0.7); const bajo = c.b.translation().y; e.L = e.R = false; j.corre(0.8); const p = c.b.translation();
+  ok('mirando abajo lo baja y lo apoya', alto > 1.9 && bajo < 1.3 && !c.rota && c.vida === 3 && distH(p, g.pos(0)) < 1.6 && p.y < 0.5, [alto, bajo, p.y, distH(p, g.pos(0))].map((x) => x.toFixed(2)).join(' '));
+  for (const [nom, tirado] of [['pisar una cabeza voltea y rebota', 0], ['pisotón al que está en el piso', 1]]) { const j = arma('torre', 2, [[10, 0, 2, 0], [10, 0, 3, Math.PI]]), [a, b] = j.g; j.tronco.t = j.sismo.t = 99; if (tirado) { b.alPiso(4); j.corre(1); const q = b.pos(1); a.reinicia(V(q.x, 1.4, q.z), 0); } else a.reinicia(V(10, 2.2, 3), 0); let sube = 0; j.corre(0.55, () => { sube = Math.max(sube, a.vel().y); }); ok(nom, j.hubo('pisoton') === 1 && !b.activo && sube > 3 && a.activo, 'rebote ' + sube.toFixed(1)); }
+}
+for (const [nom, baja, bajo, da] of [['la barra alta te peina si estás parado', 0, 0, 1], ['la barra alta se pasa agachado', 0, 1, 0]]) { const j = arma('foso', 1, [[4, 0, 0, 0]]), g = j.g[0]; j.tronco.t = j.sismo.t = 999; j.jugado = 20; j.barra.a = Math.PI / 2 - 0.7 - Math.PI; j.barra.v = 0.9; void baja; pie(g).bajo = !!bajo; j.corre(1.5); ok(nom, (j.hubo('barra') > 0) === !!da, j.hubo('barra')); }
 { // azotes
   const nuevo = (n, d) => { const j = arma('torre', n, d); j.cosas.slice().forEach((c) => j.borraCosa(c)); j.tronco.t = j.sismo.t = 99; return j; };
-  let j = nuevo(1, [[8, 0, 6, 0]]), g = j.g[0]; g.libre = true; Object.assign(j.tronco, { est: 2, x: 8, z: 0, dir: 1 }); j.corre(1.2); ok('el tronco barre', j.hubo('tronco') === 1 && !g.activo);
-  j = nuevo(1, [[8, 0, 6, 0]]); g = j.g[0]; g.libre = true; Object.assign(j.tronco, { est: 2, x: 8, z: 0, dir: 1 }); j.corre(1.4, (t) => { g.in.pieI = t > 0.6 && t < 1.2; }); ok('con un pie arriba se salta', j.hubo('saltaTronco') === 1 && !j.hubo('tronco') && g.activo);
-  for (const [nom, pata, bajo, cae] of [['terremoto en una pata: te caés', 1, 0, 1], ['terremoto con los dos pies: aguantás', 0, 0, 0], ['terremoto agachado: aguantás', 0, 1, 0]]) { j = nuevo(1, [[10, 0, 4, 0]]); g = j.g[0]; g.libre = true; Object.assign(j.sismo, { est: 1, t: 0.05 }); j.corre(2.9, (t) => { g.in.pieI = !!pata && t % 1.1 < 1; g.in.agachado = !!bajo; }); ok(nom, (j.hubo('tropieza') > 0) === !!cae && (j.hubo('aguanto') > 0) === !cae, j.hubo('tropieza')); }
+  let j = nuevo(1, [[8, 0, 6, 0]]), g = j.g[0]; Object.assign(j.tronco, { est: 2, x: 8, z: 0, dir: 1 }); j.corre(1.2); ok('el tronco barre', j.hubo('tronco') === 1 && !g.activo);
+  j = nuevo(1, [[8, 0, 6, 0]]); g = j.g[0]; Object.assign(j.tronco, { est: 2, x: 8, z: 0, dir: 1 }); let ya = false; j.corre(1.4, (t) => { if (!ya && t > 0.72) { ya = true; toca(g, 'salto'); } }); ok('saltando se pasa', j.hubo('saltaTronco') === 1 && !j.hubo('tronco') && g.activo);
+  for (const [nom, corre, bajo, cae] of [['terremoto corriendo: te caés', 1, 0, 1], ['terremoto quieto: aguantás', 0, 0, 0], ['terremoto agachado: aguantás', 1, 1, 0]]) { j = nuevo(1, [[10, 0, 4, 0]]); g = j.g[0]; Object.assign(j.sismo, { est: 1, t: 0.05 }); pie(g).bajo = !!bajo; j.corre(2.9, (t) => { pie(g).mz = corre ? (t % 1.4 < 0.7 ? 1 : -1) : 0; }); ok(nom, (j.hubo('tropieza') > 0) === !!cae && (j.hubo('aguanto') === 1) === !cae, 'cayó ' + j.hubo('tropieza')); }
   j = nuevo(1, [[10, 0, 2, 0]]); g = j.g[0]; const an = j.creaCosa('anfora', V(10, 0.6, 5)); j.golpeaCosa(an, 9, null); ok('el ánfora rota deja aceite', j.charcos[0]?.tipo === 'aceite'); pie(g).mz = 1; j.corre(1.4); ok('el aceite patina', j.hubo('patina') > 0);
   const br = j.creaCosa('brasero', V(10, 0.6, 6.2)); j.golpeaCosa(br, 2, null); ok('el brasero prende el aceite', j.charcos.every((c) => c.tipo === 'fuego') && j.charcos.length === 2); pie(g).mz = 0; g.reinicia(V(10, 0, 5), 0); g.seguroT = 0; const v0 = g.vida; j.corre(2); ok('el fuego quema', g.vida < v0 - 6, 'vida ' + g.vida.toFixed(0));
-  j = nuevo(2, [[10, 0, 2, 0], [10, 0, 3.1, 0]]); const [a, b] = j.g; b.alPiso(3); j.corre(0.8); pie(a).mz = 1; j.corre(1.2); ok('pisotón al que está en el piso', j.hubo('pisoton') > 0);
+  j = nuevo(1, [[10, 0, 2, 0]]); g = j.g[0]; j.golpeaCosa(j.creaCosa('anfora', V(10, 0.6, 5)), 9, null); pie(g).mz = 1; pie(g).bajo = true; j.corre(3); ok('agachado se pasa el aceite', g.pos(0).z > 6.5 && !j.hubo('patina') && g.activo, g.pos(0).z.toFixed(1));
   j = nuevo(1, [[10, 0, 2, 0]]); g = j.g[0]; g.vida = 50; j.creaCosa('vino', V(10.5, 0.4, 2.4)); j.corre(0.5); toca(g, 'usar'); j.corre(0.2); ok('el vino cura y emborracha', g.borracho > 5 && g.vida > 75);
   j.favorA(g, 60); ok('con medio favor cae un regalo', j.hubo('cesar') + j.eventos.filter((e) => e.k === 'cesar').length === 1); j.favorA(g, 60); ok('favor lleno: furia', g.furiaT > 5);
 }

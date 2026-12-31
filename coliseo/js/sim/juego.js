@@ -3,7 +3,8 @@ import { V, Q, add, sub, mul, mad, len, lenH, dist, distH, norm, clamp, lerp, fw
 import { Gladiador, G, ALTO, B, grupo, P, N_PARTES, RAYO_MUNDO } from './gladiador.js';
 import { MAPAS, ARMAS, TIPOS_ARMA, COSAS } from './mapas.js';
 import { piensa } from './bots.js';
-import { reparteAzotes, pasoAzotes, charco, quema, pisada, favorA, bebe } from './azotes.js';
+import { reparteAzotes, pasoAzotes, charco, quema, pisotea, favorA, bebe } from './azotes.js';
+import { nuevasSogas, pasoSogas } from './sogas.js';
 
 export const DT = 1 / 60;
 const TODOS = 0xfc;
@@ -59,7 +60,7 @@ export class Juego {
   // ---- arranque de cada ronda
   reparte() {
     const m = this.mapa;
-    reparteAzotes(this);
+    reparteAzotes(this); this.sogas = nuevasSogas(m);
     this.barra = { a: this.azar() * 6, v: 0 };
     if (this.barraB) this.barraB.setNextKinematicRotation(qy(this.barra.a));
     for (const c of [...this.cosas]) this.borraCosa(c);
@@ -91,7 +92,7 @@ export class Juego {
     this.fase = 'cuenta'; this.faseT = DURA.cuenta; this.ganador = null;
     this.ev('cuenta', V(), { v: this.ronda });
   }
-  pisada(g, l, p, fuerte) { pisada(this, g, l, p, fuerte); }
+  pisotea(g) { pisotea(this, g); }
   favorA(g, n) { favorA(this, g, n); }
   armaAlAzar() { return TIPOS_ARMA[Math.floor(this.azar() * TIPOS_ARMA.length)]; }
 
@@ -258,7 +259,7 @@ export class Juego {
     else if (this.fase === 'finRonda' && this.faseT <= 0) { this.ronda++; this.reparte(); }
 
     for (const g of this.g) if (g.bot && !g.eliminado) piensa(this, g, dt);
-    this.trampas(dt);
+    this.trampas(dt); pasoSogas(this, dt);
     for (const g of this.g) g.paso(dt);
     for (const c of this.cosas) if (c.b && !c.enMano) c.vAntes = c.b.linvel();
     this.w.step();

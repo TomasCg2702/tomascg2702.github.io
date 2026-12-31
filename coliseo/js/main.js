@@ -33,7 +33,7 @@ function fijando(f, dt) {
   if (rival >= 0 && Math.hypot(f.g[rival].x - g.x, f.g[rival].z - g.z) > 0.5) ctl.sigueA(hacia(f.g[rival]), dt);
 }
 // cada pie que se apoya se escucha y levanta arena
-function pisadas(f) { f.g.forEach((g, i) => { const a = pisaba[i] || 0, b = g.fl & (FL.eliminado | FL.trepa | FL.cargado | FL.flojo | FL.ko) ? 0 : g.pf & 3; pisaba[i] = b; if (!(a & ~b) || g.fl & (FL.trepa | FL.cargado | FL.flojo)) return; const p = { x: g.x, y: g.y - 0.95, z: g.z }; son.pisada(p, i === P.yo, Math.hypot(g.bl, g.bf) > 0.3); E.ef.polvo(p, 2, 0.45); }); }
+function pisadas(f) { f.g.forEach((g, i) => { const a = pisaba[i] || 0, b = g.fl & (FL.eliminado | FL.trepa | FL.cargado | FL.flojo | FL.ko) ? 0 : g.pf & 3; pisaba[i] = b; if (!(a & ~b) || g.fl & (FL.trepa | FL.cargado | FL.flojo)) return; const p = { x: g.x, y: g.y - 0.95, z: g.z }; son.pisada(p, i === P.yo, Math.hypot(g.bl, g.bf) > 0.25); E.ef.polvo(p, 2, 0.45); }); }
 let porMirar = false; // el invitado todavía no recibió la primera foto
 function nuevaSolo(entrena) { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg: entrena ? { mapa: 'torre', total: 2, nivel: 0 } : cfg }); P.alEmpezar = arranca; P.empieza(entrena); }
 function crear() { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg, codigo: nuevoCodigo() }); engancha(); fondoQuieto(); menu.sala(P); }

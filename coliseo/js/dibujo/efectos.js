@@ -80,7 +80,6 @@ export class Efectos {
       case 'pinchos': this.golpe(p, 1.2); this.cartel(p, '¡AUCH!', '#ff5a4a'); if (col) col.golpeT = 1; sac(0.8); anima(0.2); break;
       case 'quemado': if (col) col.golpeT = 1; sac(1.1); break;
       case 'tropieza': this.polvo(p, 8, 1); if (mio) sac(0.5); break;
-      case 'saltito': this.polvo(p, 4, 0.7); break;
       case 'patina': this.cartel(p, '¡RESBALÓ!', '#e6dc5a', 0.95); anima(0.15); break;
       case 'zancadilla': this.cartel(p, '¡ZANCADILLA!', '#ff9a4a', 1.1); anima(0.2); break;
       case 'pisoton': this.golpe(p, 1.4); this.polvo(p, 8, 1); this.cartel(p, '¡PISOTÓN!', '#ff7a3c', 1.05); if (col) col.golpeT = 1; sac(0.7); anima(0.3); break;

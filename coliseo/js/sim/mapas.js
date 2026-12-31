@@ -37,6 +37,8 @@ const torre = {
   pinchos: [[0, N1, 5.15], [0, N1, -5.15], [5.2, N1, -4.7], [-5.2, N1, 4.7]].map(([x, y, z], i) => ({ p: V(x, y, z), r: 0.8, fase: i * 1.7 })),
   catapultas: [{ p: V(11.6, 0, 0), a: V(1.1, N3 + 0.7, 0) }, { p: V(-11.6, 0, 0), a: V(-1.1, N3 + 0.7, 0) }],
   tronco: { x: 8, largo: 1.2, r: 0.27, desde: 12.6, vel: 6 }, // rueda por los costados de la torre
+  // cuelgan de los cables del velario: [x, alto del cable, z, largo]. Dos llegan al primer piso, dos a la arena
+  sogas: [[3, 10.4, 5, 8], [-3, 10.4, -5, 8], [7, 10.4, -2.2, 9.1], [-7, 10.4, 2.2, 9.1]],
   barra: { p: V(0, N3 + 0.42, 0), r0: 0.36, r1: 2.7, brazos: 1, vel: 1.05, acel: 0, desde: 4 },
   corona: V(0, N3 + 0.95, 0),
   salidas: [[0, 12], [0, -12], [8.5, 8.5], [-8.5, -8.5], [-8.5, 8.5], [8.5, -8.5]].map(([x, z]) => V(x * 0.95, 0, z * 0.95)),
@@ -83,6 +85,7 @@ const foso = {
   piezas: [cil(0, 0.4, 0, 0.42, 0.45, 'marmol')],
   baldosas: baldosas(),
   pinchos: [], catapultas: [],
+  sogas: [0, 1, 2, 3].map((k) => { const a = (k + 0.5) / 4 * Math.PI * 2; return [Math.sin(a) * 6.8, 8.6, Math.cos(a) * 6.8, 6.7]; }),
   barra: { p: V(0, 0.44, 0), r0: 0.45, r1: 8.2, brazos: 2, altos: [0, 1.2], vel: 0.75, acel: 0.012, desde: 14, max: 2.1 },
   salidas: [0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * Math.PI * 2; return V(Math.sin(a) * 5.4, 0, Math.cos(a) * 5.4); }),
   cosas: [['barril', 3.4, 0, 6.6], ['barril', -3.4, 0, -6.6], ['bomba', 6.8, 0, -3], ['cajon', -6.8, 0, 3], ['anfora', 2, 0, -2.1], ['anfora', -2, 0, 2.1], ['brasero', 4.9, 0, 4.9], ['brasero', -4.9, 0, -4.9]],

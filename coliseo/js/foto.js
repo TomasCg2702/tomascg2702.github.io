@@ -5,12 +5,12 @@ import { N_PARTES } from './sim/gladiador.js';
 const FASES = ['cuenta', 'juego', 'finRonda', 'fin'];
 export const FL = { eliminado: 1, ko: 2, flojo: 4, corona: 8, agarraI: 16, agarraD: 32, trepa: 64, cargado: 128, carga: 256, seguro: 512, bot: 1024, cima: 2048 };
 // el segundo grupo: qué hacen los pies y en qué estado viene
-export const PF = { aireI: 1, aireD: 2, ultD: 4, malI: 8, malD: 16, furia: 32, borracho: 64, arde: 128 };
+export const PF = { aireI: 1, aireD: 2, soga: 4, muerto: 8, aire: 16, furia: 32, borracho: 64, arde: 128 };
 const CHARCOS = ['aceite', 'fuego'];
 
 export function saca(j) {
   const f = { tick: j.tick, t: j.t, fase: j.fase, faseT: j.faseT, ronda: j.ronda, jugado: j.jugado, barra: j.barra.a, g: [], cosas: [], pinchos: j.pinchos.map((p) => p.est), catas: j.catas.map((c) => [Math.max(0, c.listo), Math.max(0, c.tiro), c.carga]), bald: j.bald.map((b) => [b.est, b.y]), gana: j.ganador ? j.ganador.i : -1,
-    charcos: j.charcos.map((c) => ({ id: c.id & 255, tipo: c.tipo, x: c.p.x, y: c.p.y, z: c.p.z, r: c.r, t: c.t })), tronco: j.tronco.est ? { est: j.tronco.est, x: j.tronco.x, z: j.tronco.z, giro: j.tronco.giro } : null, sismo: j.sismo.est };
+    charcos: j.charcos.map((c) => ({ id: c.id & 255, tipo: c.tipo, x: c.p.x, y: c.p.y, z: c.p.z, r: c.r, t: c.t })), tronco: j.tronco.est ? { est: j.tronco.est, x: j.tronco.x, z: j.tronco.z, giro: j.tronco.giro } : null, sismo: j.sismo.est, sogas: j.sogas.map((s) => [s.u.x, s.u.z, s.s]) };
   for (const g of j.g) {
     const p = g.pos(0), q = new Float32Array(N_PARTES * 4);
     for (let k = 0; k < N_PARTES; k++) { const r = g.b[k].rotation(); q[k * 4] = r.x; q[k * 4 + 1] = r.y; q[k * 4 + 2] = r.z; q[k * 4 + 3] = r.w; }
@@ -19,7 +19,7 @@ export function saca(j) {
       x: p.x, y: p.y, z: p.z, q, vida: g.vida, agarre: g.agarre, puntos: g.puntos, rondas: g.rondas, arma: g.arma ? TIPOS_ARMA.indexOf(g.arma.arma) : -1, usos: g.arma ? g.arma.usos : 0,
       fl: (g.eliminado ? 1 : 0) | (g.ko ? 2 : 0) | (g.flojoT > 0 ? 4 : 0) | (g.corona ? 8 : 0) | (i.en ? 16 : 0) | (d.en ? 32 : 0) | (g.trepa || g.sube ? 64 : 0) | (g.cargadoPor ? 128 : 0) | (g.carga ? 256 : 0) | (g.seguroT > 0.2 ? 512 : 0) | (g.bot ? 1024 : 0) | (g.corona && j.mapa.niveles && j.enCima(g) ? 2048 : 0),
       bl: g.bal.l, bf: g.bal.f, favor: g.favor,
-      pf: (g.pie.aire[0] ? 1 : 0) | (g.pie.aire[1] ? 2 : 0) | (g.pie.ult ? 4 : 0) | (g.pie.mal[0] > 0 ? 8 : 0) | (g.pie.mal[1] > 0 ? 16 : 0) | (g.furiaT > 0 ? 32 : 0) | (g.borracho > 0 ? 64 : 0) | (g.arde > 0 ? 128 : 0),
+      pf: (g.pie.aire[0] ? 1 : 0) | (g.pie.aire[1] ? 2 : 0) | (g.trepa?.soga ? 4 : 0) | (g.muerto ? 8 : 0) | (g.activo && !g.enPiso ? 16 : 0) | (g.furiaT > 0 ? 32 : 0) | (g.borracho > 0 ? 64 : 0) | (g.arde > 0 ? 128 : 0),
       escape: g.cargadoPor ? g.escape : g.ko ? Math.max(0, 1 - g.koT / 5) : 0,
     });
   }
@@ -49,7 +49,7 @@ function sacaQ(v, o, q, p) {
 }
 const bytesG = 6 + N_PARTES * 4 + 2 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 4;
 export function empaca(f, buf0 = 0) {
-  const n = buf0 + 24 + f.g.length * bytesG + 1 + f.cosas.length * 14 + 1 + f.pinchos.length + 1 + f.catas.length * 3 + 1 + f.bald.length * 3 + 13 + 1 + f.charcos.length * 10 + 6;
+  const n = buf0 + 24 + f.g.length * bytesG + 1 + f.cosas.length * 14 + 1 + f.pinchos.length + 1 + f.catas.length * 3 + 1 + f.bald.length * 3 + 13 + 1 + f.charcos.length * 10 + 6 + 1 + f.sogas.length * 5;
   const b = new ArrayBuffer(n), v = new DataView(b); let o = buf0;
   v.setUint32(o, f.tick); v.setFloat32(o + 4, f.t); v.setUint8(o + 8, FASES.indexOf(f.fase)); v.setInt16(o + 9, Math.round(f.faseT * 100)); v.setUint8(o + 11, f.ronda); v.setUint16(o + 12, Math.min(65535, f.jugado * 10)); v.setFloat32(o + 14, f.barra); v.setInt8(o + 18, f.gana); v.setUint8(o + 19, f.g.length); o += 24;
   for (const g of f.g) {
@@ -65,7 +65,8 @@ export function empaca(f, buf0 = 0) {
   const c = f.corona; v.setUint8(o, c ? c.en : 255);
   if (c) { v.setInt8(o + 1, c.de); v.setInt16(o + 2, cm(c.x)); v.setInt16(o + 4, cm(c.y)); v.setInt16(o + 6, cm(c.z)); ponQ(v, o + 8, ...(c.q || [0, 0, 0, 1])); } o += 13;
   v.setUint8(o++, f.charcos.length); for (const c of f.charcos) { v.setUint8(o, c.id); v.setUint8(o + 1, CHARCOS.indexOf(c.tipo)); v.setInt16(o + 2, cm(c.x)); v.setInt16(o + 4, cm(c.y)); v.setInt16(o + 6, cm(c.z)); v.setUint8(o + 8, c.r * 100); v.setUint8(o + 9, Math.min(255, c.t * 10)); o += 10; }
-  const T = f.tronco; v.setUint8(o, (T ? T.est : 0) | (f.sismo << 4)); if (T) { v.setInt16(o + 1, cm(T.x)); v.setInt16(o + 3, cm(T.z)); v.setInt8(o + 5, Math.round(Math.atan2(Math.sin(T.giro), Math.cos(T.giro)) * 40)); }
+  const T = f.tronco; v.setUint8(o, (T ? T.est : 0) | (f.sismo << 4)); if (T) { v.setInt16(o + 1, cm(T.x)); v.setInt16(o + 3, cm(T.z)); v.setInt8(o + 5, Math.round(Math.atan2(Math.sin(T.giro), Math.cos(T.giro)) * 40)); } o += 6;
+  v.setUint8(o++, f.sogas.length); for (const s of f.sogas) { v.setInt16(o, Math.round(s[0] * 32000)); v.setInt16(o + 2, Math.round(s[1] * 32000)); v.setUint8(o + 4, Math.round(s[2] * 20)); o += 5; }
   return b;
 }
 export function abre(b, buf0 = 0) {
@@ -86,7 +87,8 @@ export function abre(b, buf0 = 0) {
   const en = v.getUint8(o);
   if (en === 255) f.corona = null; else { const q = [0, 0, 0, 1]; sacaQ(v, o + 8, q, 0); f.corona = { en, de: v.getInt8(o + 1), x: v.getInt16(o + 2) * m, y: v.getInt16(o + 4) * m, z: v.getInt16(o + 6) * m, q: en === 2 ? q : null }; }
   o += 13; f.charcos = []; k = v.getUint8(o++); while (k--) { f.charcos.push({ id: v.getUint8(o), tipo: CHARCOS[v.getUint8(o + 1)], x: v.getInt16(o + 2) * m, y: v.getInt16(o + 4) * m, z: v.getInt16(o + 6) * m, r: v.getUint8(o + 8) / 100, t: v.getUint8(o + 9) / 10 }); o += 10; }
-  const est = v.getUint8(o); f.sismo = est >> 4; f.tronco = est & 15 ? { est: est & 15, x: v.getInt16(o + 1) * m, z: v.getInt16(o + 3) * m, giro: v.getInt8(o + 5) / 40 } : null;
+  const est = v.getUint8(o); f.sismo = est >> 4; f.tronco = est & 15 ? { est: est & 15, x: v.getInt16(o + 1) * m, z: v.getInt16(o + 3) * m, giro: v.getInt8(o + 5) / 40 } : null; o += 6;
+  f.sogas = []; k = v.getUint8(o++); while (k--) { f.sogas.push([v.getInt16(o) / 32000, v.getInt16(o + 2) / 32000, v.getUint8(o + 4) / 20]); o += 5; }
   return f;
 }
 
@@ -110,6 +112,7 @@ export function mezcla(a, b, k) {
   const de = new Map(a.cosas.map((c) => [c.id, c]));
   f.cosas = b.cosas.map((c) => { const h = de.get(c.id); return h ? { ...c, x: l(h.x, c.x, k), y: l(h.y, c.y, k), z: l(h.z, c.z, k), q: mezclaQ(h.q, c.q, k, [0, 0, 0, 1]) } : c; });
   f.bald = b.bald.map((z, i) => (a.bald[i] && a.bald[i][0] === z[0] ? [z[0], l(a.bald[i][1], z[1], k)] : z));
+  f.sogas = b.sogas.map((s, i) => { const h = a.sogas[i]; return h ? [l(h[0], s[0], k), l(h[1], s[1], k), s[2] && h[2] ? l(h[2], s[2], k) : s[2]] : s; });
   if (a.tronco && b.tronco && Math.abs(a.tronco.z - b.tronco.z) < 2 && a.tronco.x === b.tronco.x) f.tronco = { ...b.tronco, z: l(a.tronco.z, b.tronco.z, k) };
   if (b.corona && a.corona && a.corona.en === b.corona.en) f.corona = { ...b.corona, x: l(a.corona.x, b.corona.x, k), y: l(a.corona.y, b.corona.y, k), z: l(a.corona.z, b.corona.z, k) };
   return f;
