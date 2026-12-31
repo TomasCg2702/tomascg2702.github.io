@@ -82,7 +82,7 @@ export function pasoAzotes(j, dt) {
       if (g.activo && g.enPiso) g.bal.vl += Math.sin(j.t * 21 + g.i) * 26 * dt; // baila
     }
   }
-  charcos(j, dt); tronco(j, dt); sismo(j, dt);
+  charcos(j, dt); tronco(j, dt); if (j.mapa.sismo) sismo(j, dt);
 }
 function charcos(j, dt) {
   for (let i = j.charcos.length - 1; i >= 0; i--) {

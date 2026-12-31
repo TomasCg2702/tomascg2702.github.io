@@ -331,7 +331,7 @@ export class Gladiador {
     let mx = e.mx, mz = e.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } if (!ruedo) mx = mz = 0;
     if (this.borracho > 0) { const a = Math.sin(j.t * 2.1 + this.i) * 0.55, c = Math.cos(a), n = Math.sin(a); [mx, mz] = [mx * c + mz * n, mz * c - mx * n]; }
     this.va = V(mx, 0, mz);
-    let vmax = VEL * (e.agachado ? 0.5 : 1) * (this.furiaT > 0 ? 1.12 : 1);
+    let vmax = VEL * (e.agachado ? 0.5 : 1) * (this.furiaT > 0 ? 1.12 : 1) * (this.apuro || 1);
     if (this.carga) vmax *= this.carga.g ? 0.72 : 0.85; if (this.manos.some((m) => m.en && m.en.g)) vmax *= 0.6; if (this.sujetan > 0) vmax *= 0.5; if (this.corona) vmax *= 0.93;
     if (this.golpe && this.golpe.tipo === 'patada') vmax *= 0.25; if (this.golpe && this.golpe.tipo === 'arma') vmax *= 0.7;
     // el cuerpo mira para donde camina; con los brazos estirados, para donde mira la cámara; pegando, para donde pega

@@ -1,6 +1,7 @@
 // Los bots aprietan los mismos botones que una persona: no hacen trampa con la física.
 import { V, add, sub, mul, norm, dist, distH, clamp, angDiff, fwdOf } from './math.js';
 import { ALTO } from './gladiador.js';
+import { MENTES, tapado, vacio, manotea } from './mentes.js';
 
 const NIVEL = [ // torpe: cada cuánto se le enredan las patas
   { torpe: 0.3, react: 0.5, puño: 0.62, falla: 0.5, zafa: 2.2, ataca: 0.55, salta: 0.55 },
@@ -50,12 +51,13 @@ export function piensa(j, g, dt) {
     b.tZ -= dt; if (b.tZ <= 0) { b.tZ = 1 / N.zafa * (0.6 + az() * 0.8); mas(g, 'salto'); }
     b.ruta = null; pasea(g, dt); return;
   }
-  const yo = g.pos(1), p0 = g.pos(0), pie = p0.y - ALTO;
+  const yo = g.pos(1), p0 = g.pos(0), pie = p0.y - ALTO, ME = MENTES[m.modo];
   e.pitch = 0; b.bajo = false;
   if (b.soga != null) { if (porSoga(j, g, b, dt, pie)) { pasea(g, dt); return; } b.soga = null; e.L = e.R = false; }
 
   // ---- decidir
   if (b.t <= 0) { b.t = N.react * (0.7 + az() * 0.8); decide(j, g, b, N); }
+  const manda = ME?.manda && !g.carga ? ME.manda(j, g, b, dt, N) : false; if (manda === true) { pasea(g, dt, N.torpe * 0.3); return; }
   let ir = null, mira = null, puedeCaer = false;
   const r = b.rival && !b.rival.eliminado ? b.rival : null;
 
@@ -63,7 +65,8 @@ export function piensa(j, g, dt) {
     e.L = e.R = true;
     b.tCarga = (b.tCarga || 0) + dt;
     let tiro = null;
-    if (g.carga.g) {
+    if (g.carga.cosa?.tipo === 'tesoro') { ir = porRuta(j, g, b, V(g.salida.x, ALTO, g.salida.z), pie, dt); mira = ir; b.trepar = false; if (b.tCarga > 14) { tiro = true; b.tCarga = 0; } }
+    else if (g.carga.g) {
       const bo = bordeCerca(j, p0);
       ir = bo.p; mira = bo.p;
       tiro = distH(p0, bo.p) < bo.margen || b.tCarga > 2.6;
@@ -119,7 +122,7 @@ export function piensa(j, g, dt) {
     b.hold += dt; if (b.hold > 4) { b.modo = 'ir'; b.hold = 0; }
   } else { e.L = e.R = false; b.hold = 0; ir = b.obj; }
 
-  if (m.modo === 'corona') ir = porRuta(j, g, b, ir, pie, dt);
+  if (m.ruta) ir = porRuta(j, g, b, ir, pie, dt);
   else if (ir) ir = sobreBaldosas(j, g, ir);
   else if (m.modo === 'foso') { const z = baldosa(j, p0); if (!z || z.est !== 0) ir = sobreBaldosas(j, g, V(0, 0, 0)); }
 
@@ -128,7 +131,9 @@ export function piensa(j, g, dt) {
   esquivaBarra(j, g, b, N);
   esquivaPinchos(j, g, ir);
   esquivaAzotes(j, g, b, N, pie);
-  salvarse(j, g, b, N, pie);
+  ME?.reflejo?.(j, g, b, N);
+  if (manda === 'suelto') { const c = norm(V(-(p0.x - (b.firme?.d.c.x ?? 0)), 0, -(p0.z - (b.firme?.d.c.z ?? 0)))); b.mx = c.x; b.mz = c.z; }
+  if (m.nucleo || m.toneles) manotea(j, g, b, N, pie); else salvarse(j, g, b, N, pie);
   pasea(g, dt, N.torpe);
 }
 
@@ -146,6 +151,7 @@ function decide(j, g, b, N) {
   if (vino && !g.trepa && dr > 1.6) { b.rival = r; b.modo = 'vino'; b.cosa = vino; return; }
   const cosa = !g.arma && !g.corona && dr < 9 && az() < 0.25 && j.cosas.find((c) => c.tipo !== 'arma' && c.tipo !== 'vino' && c.b && !c.cargada && !c.mecha && distH(c.b.translation(), yo) < 2.6 && Math.abs(c.b.translation().y - (yo.y - 0.9)) < 0.7 && pisable(j, c.b.translation()));
   b.rival = r;
+  if (MENTES[m.modo]) { MENTES[m.modo].decide(j, g, b, N, { r, dr }); return; }
   if (m.modo === 'foso') {
     if (r && (r.ko || r.flojoT > 0.6) && dr < 4) { b.modo = 'pelear'; return; }
     if (arma && dr > 1.8) { b.modo = 'arma'; b.cosa = arma; return; }
@@ -219,14 +225,14 @@ function porRuta(j, g, b, q, pie, dt) {
   if (b.cata) {
     const c = b.cata; if (c.listo > 0 || pie > 1) b.cata = null; else {
       if (distH(p, c.p) < 0.4) return null;
-      const al = Math.hypot(p.x, p.z); // rodear la torre si hace falta
+      const al = Math.hypot(p.x, p.z); if (!m.niveles && !tapado(j, g, p, c.p, pie)) return c.p; // rodear la torre si hace falta
       if (al > 8.6 && Math.sign(p.x) === Math.sign(c.p.x)) return c.p;
       const a = Math.atan2(p.x, p.z), s = Math.sign(angDiff(a, Math.atan2(c.p.x, 0.001))) || 1;
       return V(Math.sin(a + s * 0.5) * 11, 0, Math.cos(a + s * 0.5) * 11);
     }
   }
   const dy = q.y - (pie + ALTO);
-  if (Math.abs(dy) < 0.85 && (distH(p, q) < 3 || Math.abs(pie) < 0.3) && !(cruzaTorre(p, q, pie))) { b.ruta = null; return q; }
+  if (Math.abs(dy) < 0.85 && (distH(p, q) < 3 || Math.abs(pie) < 0.3) && !(m.niveles ? cruzaTorre(p, q, pie) : tapado(j, g, p, q, pie))) { b.ruta = null; return q; }
   b.tR = (b.tR || 0) - dt;
   if (!b.ruta || b.tR <= 0) {
     const a = cercano(gr, p, pie), z = cercano(gr, q, q.y - 0.4);
@@ -272,6 +278,7 @@ function bordeCerca(j, p) {
     for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, d = fwdOf(a); for (let l = 0.4; l < 9; l += 0.35) if (!baldosa(j, add(p, mul(d, l)))) { if (l < md) { md = l; m = add(p, mul(d, l + 0.6)); } break; } }
     return { p: m || V(9, 0, 0), margen: 1.75 };
   }
+  if (!j.mapa.niveles) return { p: vacio(j, p) || add(p, mul(fwdOf(Math.atan2(p.x, p.z)), 2)), margen: 1.5 };
   const n = j.mapa.niveles, y = p.y - ALTO, r = y > n.N3 - 0.4 ? n.R3 : y > n.N2 - 0.4 ? n.R2 : y > n.N1 - 0.4 ? n.R1 : 0;
   if (!r) { const d = fwdOf(Math.atan2(p.x, p.z)); return { p: add(p, mul(d, 2)), margen: 5 }; }
   const dx = r - Math.abs(p.x), dz = r - Math.abs(p.z);
@@ -280,6 +287,7 @@ function bordeCerca(j, p) {
 function peligroDetras(j, yo, q) { // ¿si lo empujo, se cae?
   const d = norm(V(q.x - yo.x, 0, q.z - yo.z)), l = add(q, mul(d, 2.2));
   if (j.mapa.modo === 'foso') return !baldosa(j, l);
+  if (!j.mapa.niveles) { const y = j.sueloEn(l.x, l.z, q.y - ALTO); return y == null || y < q.y - ALTO * 2 - 0.6; }
   const n = j.mapa.niveles, y = q.y - ALTO - 0.3, r = y > n.N3 - 0.5 ? n.R3 : y > n.N2 - 0.5 ? n.R2 : y > n.N1 - 0.5 ? n.R1 : 99;
   return Math.max(Math.abs(l.x), Math.abs(l.z)) > r;
 }

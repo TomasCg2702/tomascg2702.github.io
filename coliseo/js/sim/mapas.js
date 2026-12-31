@@ -1,22 +1,14 @@
 // Los mapas. La misma lista de piezas arma los choques y el dibujo: lo que se ve es exactamente lo que se toca.
 import { V } from './math.js';
-
-const caja = (x, y, z, hx, hy, hz, mat = 'piedra', extra = {}) => ({ t: 'caja', p: V(x, y, z), h: V(hx, hy, hz), mat, ...extra });
-const cil = (x, y, z, r, hh, mat = 'piedra', extra = {}) => ({ t: 'cil', p: V(x, y, z), r, hh, mat, ...extra });
-// caja con la cara de arriba en `techo`
-const bloque = (x, z, hx, hz, piso, techo, mat, extra) => caja(x, (piso + techo) / 2, z, hx, (techo - piso) / 2, hz, mat, extra);
-// tablón inclinado de A a B (puntos del medio de la cara de arriba)
-function tablon(ax, ay, az, bx, by, bz, ancho, grueso = 0.09, mat = 'madera') {
-  const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
-  return caja((ax + bx) / 2, (ay + by) / 2 - grueso, (az + bz) / 2, ancho / 2, grueso, l / 2 + 0.05, mat, { ry: Math.atan2(dx, dz), rx: -Math.asin(dy / l) });
-}
+import { caja, cil, bloque, tablon } from './piezas.js';
+import { MINIMAPAS } from './minimapas.js';
 
 const N1 = 1.2, N2 = 3.1, N3 = 5.0, R1 = 6.4, R2 = 3.9, R3 = 2.05;
 
 const torre = {
   id: 'torre', nombre: 'La Torre de la Corona', modo: 'corona',
   objetivo: 'Trepá la torre, ponete la corona y aguantá arriba',
-  radio: 16, piso: 0, muere: -4,
+  radio: 16, piso: 0, muere: -4, sismo: true, nArmas: 4, lluvia: { arma: 9, armas: 5, cosa: 11 },
   niveles: { N1, N2, N3, R1, R2, R3 },
   piezas: [
     bloque(0, 0, R1, R1, -0.3, N1, 'piedra'),
@@ -81,7 +73,7 @@ function baldosas() {
 const foso = {
   id: 'foso', nombre: 'El Foso de Vulcano', modo: 'foso',
   objetivo: 'Tirá a todos a la lava. El último en pie gana la ronda',
-  radio: 15, piso: -7, muere: -4.6,
+  radio: 15, piso: -7, muere: -4.6, sismo: true, reparto: 'ronda', nArmas: 2, lluvia: { arma: 11, armas: 3, cosa: 9 },
   piezas: [cil(0, 0.4, 0, 0.42, 0.45, 'marmol')],
   baldosas: baldosas(),
   pinchos: [], catapultas: [],
@@ -92,7 +84,14 @@ const foso = {
   armas: [[0, 0, 7.2], [0, 0, -7.2], [7.2, 0, 0.8], [-7.2, 0, -0.8]].map((a) => V(...a)),
 };
 
-export const MAPAS = { torre, foso };
+export const MAPAS = { torre, foso, ...MINIMAPAS };
+export const JUEGOS = ['subida', 'muralla', 'lianas', 'torre', 'foso', 'botin', 'papa']; // en el orden en que se muestran
+
+// de dónde sale cada uno: enfrentados o repartidos en ronda, y rotando de una ronda a la otra
+export function salidaDe(m, n, i, ronda = 1) {
+  const r = m.reparto === 'ronda', uso = m.reparto === 'fila' ? m.salidas.slice(0, n).map((_, k) => k) : n <= 2 ? [0, r ? 3 : 1] : n === 3 ? (r ? [0, 2, 4] : [0, 3, 5]) : [0, 1, 2, 3, 4, 5];
+  return m.salidas[uso[(i + ronda - 1) % uso.length] % m.salidas.length];
+}
 
 export const ARMAS = {
   martillo: { nombre: 'Martillo de guerra', daño: 30, empuje: 10.5, ritmo: 0.72, largo: 0.8, usos: 6, malla: 'ornate_war_hammer' },
@@ -112,5 +111,6 @@ export const COSAS = {
   arma: { radio: 0.25, masa: 4, vida: 99, daño: 0, empuje: 0 },
   brasero: { radio: 0.36, masa: 15, vida: 1, daño: 14, empuje: 5 },
   vino: { radio: 0.18, masa: 2, vida: 99, daño: 0, empuje: 0 },
+  tesoro: { radio: 0.36, masa: 15, vida: 999, daño: 18, empuje: 6 },
 };
 export const TIPOS_COSA = Object.keys(COSAS);

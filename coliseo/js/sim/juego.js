@@ -1,10 +1,11 @@
 // La partida: reglas, cosas, trampas y puntaje. No sabe nada de gráficos ni de red: corre igual en el navegador y en las pruebas.
 import { V, Q, add, sub, mul, mad, len, lenH, dist, distH, norm, clamp, lerp, fwdOf, qrot, qy, qx, qmul, rng } from './math.js';
 import { Gladiador, G, ALTO, B, grupo, P, N_PARTES, RAYO_MUNDO } from './gladiador.js';
-import { MAPAS, ARMAS, TIPOS_ARMA, COSAS } from './mapas.js';
+import { MAPAS, ARMAS, TIPOS_ARMA, COSAS, salidaDe } from './mapas.js';
 import { piensa } from './bots.js';
 import { reparteAzotes, pasoAzotes, charco, quema, pisotea, favorA, bebe } from './azotes.js';
 import { nuevasSogas, pasoSogas } from './sogas.js';
+import { MODOS } from './modos.js';
 
 export const DT = 1 / 60;
 const TODOS = 0xfc;
@@ -16,7 +17,7 @@ export class Juego {
     this.R = R;
     this.cfg = { mapa: 'torre', meta: 20, tiempo: 300, semilla: 1, ...cfg };
     this.azar = rng(this.cfg.semilla);
-    this.mapa = MAPAS[this.cfg.mapa];
+    this.mapa = MAPAS[this.cfg.mapa]; this.modo = MODOS[this.mapa.modo];
     this.w = new R.World(V(0, -G, 0));
     this.w.timestep = DT;
     this.w.numSolverIterations = 6;
@@ -38,7 +39,7 @@ export class Juego {
       pon(z.t === 'caja' ? cd.cuboid(z.h.x, z.h.y, z.h.z) : cd.cylinder(z.hh, z.r), z.p, q);
     }
     const n = 28, r = mapa.radio + 0.5;
-    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; pon(cd.cuboid(r * Math.tan(Math.PI / n) + 0.05, 14, 0.5), V(Math.sin(a) * r, 6, Math.cos(a) * r), qy(a)); }
+    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; pon(cd.cuboid(r * Math.tan(Math.PI / n) + 0.05, 18, 0.5), V(Math.sin(a) * r, 10, Math.cos(a) * r), qy(a)); }
     // barra giratoria
     if (mapa.barra) {
       const b = mapa.barra;
@@ -65,19 +66,15 @@ export class Juego {
     if (this.barraB) this.barraB.setNextKinematicRotation(qy(this.barra.a));
     for (const c of [...this.cosas]) this.borraCosa(c);
     this.jugado = 0; this.tArma = 0; this.tCosa = 0;
-    for (const z of this.bald) { z.est = 0; z.t = 0; z.y = 0; z.b.setTranslation(z.d.c, true); z.b.setNextKinematicTranslation(z.d.c); }
+    for (const z of this.bald) { z.est = 0; z.t = 0; z.y = 0; z.sube = 0; z.b.setTranslation(z.d.c, true); z.b.setNextKinematicTranslation(z.d.c); }
     this.tBald = 24;
     this.pinchos = m.pinchos.map((p) => ({ ...p, t: p.fase, est: 0 }));
     this.catas = m.catapultas.map((c) => ({ ...c, listo: 0, carga: 0, tiro: 0 }));
     this.w.propagateModifiedBodyPositionsToColliders();
     // equipos enfrentados, o repartidos en ronda
-    const orden = this.g.map((x) => x.i);
-    const giro = this.ronda - 1, n = m.salidas.length;
-    const uso = this.g.length <= 2 ? [0, m.modo === 'foso' ? 3 : 1] : this.g.length === 3 ? (m.modo === 'foso' ? [0, 2, 4] : [0, 3, 5]) : [0, 1, 2, 3, 4, 5];
-    orden.forEach((i, k) => {
-      const g = this.g[i];
-      const s = m.salidas[uso[(k + giro) % uso.length] % n];
-      g.eliminado = false;
+    this.g.forEach((g, i) => {
+      const s = salidaDe(m, this.g.length, i, this.ronda);
+      g.eliminado = false; g.salida = s; g.apuro = 0; g.noBomba = 0; g.cayo = 0;
       for (const b of g.b) b.setEnabled(true);
       g.arma = null; g.corona = false;
       const a = Math.atan2(-s.x, -s.z);
@@ -86,9 +83,9 @@ export class Juego {
     });
     if (m.modo === 'corona') { if (this.corona?.b) this.w.removeRigidBody(this.corona.b); this.corona = { en: 0, de: -1, b: null, t: 0, p: m.corona }; }
     for (const [tipo, x, y, z] of m.cosas) this.creaCosa(tipo, V(x, y + 0.5, z));
-    const nA = m.modo === 'foso' ? 2 : 4;
-    const lug = [...m.armas].sort(() => this.azar() - 0.5).slice(0, nA);
+    const lug = [...m.armas].sort(() => this.azar() - 0.5).slice(0, m.nArmas || 0);
     for (const p of lug) this.creaCosa('arma', V(p.x, p.y + 0.6, p.z), this.armaAlAzar());
+    this.lava = null; this.bomba = null; this.caidos = 0; this.modo.arranca?.(this);
     this.fase = 'cuenta'; this.faseT = DURA.cuenta; this.ganador = null;
     this.ev('cuenta', V(), { v: this.ronda });
   }
@@ -98,8 +95,8 @@ export class Juego {
 
   creaCosa(tipo, p, arma) {
     const { R, w } = this, D = COSAS[tipo], cd = R.ColliderDesc;
-    const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(qy(this.azar() * 6)).setAngularDamping(0.6).setLinearDamping(0.08).setCcdEnabled(tipo === 'arma' || tipo === 'anfora' || tipo === 'vino'));
-    const d = tipo === 'barril' || tipo === 'bomba' ? cd.roundCylinder(0.42, 0.33, 0.04) : tipo === 'cajon' ? cd.cuboid(0.36, 0.36, 0.36) : tipo === 'anfora' ? cd.capsule(0.13, 0.17) : tipo === 'brasero' ? cd.roundCylinder(0.38, 0.24, 0.03) : tipo === 'vino' ? cd.capsule(0.07, 0.09) : cd.cuboid(0.07, 0.05, Math.max(0.16, ARMAS[arma].largo / 2));
+    const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(qy(this.azar() * 6)).setAngularDamping(0.6).setLinearDamping(0.08).setCcdEnabled(tipo === 'arma' || tipo === 'anfora' || tipo === 'vino' || tipo === 'tesoro'));
+    const d = tipo === 'barril' || tipo === 'bomba' ? cd.roundCylinder(0.42, 0.33, 0.04) : tipo === 'cajon' ? cd.cuboid(0.36, 0.36, 0.36) : tipo === 'tesoro' ? cd.cuboid(0.36, 0.25, 0.25) : tipo === 'anfora' ? cd.capsule(0.13, 0.17) : tipo === 'brasero' ? cd.roundCylinder(0.38, 0.24, 0.03) : tipo === 'vino' ? cd.capsule(0.07, 0.09) : cd.cuboid(0.07, 0.05, Math.max(0.16, ARMAS[arma].largo / 2));
     w.createCollider(d.setMass(D.masa).setFriction(0.7).setRestitution(0.15).setCollisionGroups(grupo(B.COSA, B.FIJO | B.COSA | (tipo === 'arma' || tipo === 'vino' ? 0 : TODOS) | (B.FIJO << 10))), b);
     const c = { id: this.idCosa++, tipo, b, radio: D.radio, vida: D.vida, arma, datos: arma ? ARMAS[arma] : null, usos: arma ? ARMAS[arma].usos : 0, enMano: null, cargada: null, mecha: 0, lanzadaT: 0, lanzadaPor: -1, reagrupa: 0, vAntes: V() };
     this.cosas.push(c);
@@ -114,7 +111,7 @@ export class Juego {
   }
   golpeaCosa(c, fuerza, de, patada) {
     if (c.tipo === 'arma' || c.tipo === 'vino' || !c.b) return;
-    c.vida -= fuerza;
+    if (c.tipo !== 'tesoro') c.vida -= fuerza;
     const p = c.b.translation();
     this.ev('madera', p, { a: de ? de.i : -1, v: fuerza });
     if (patada) { c.lanzadaT = 1.2; c.lanzadaPor = de.i; }
@@ -126,7 +123,7 @@ export class Juego {
     this.borraCosa(c);
     this.ev('rompe', p, { a: de ? de.i : -1, v: t === 'anfora' ? 1 : t === 'brasero' ? 2 : 0 });
     if (t === 'anfora') charco(this, 'aceite', p, de); else if (t === 'brasero') { charco(this, 'fuego', p, de); this.ev('prende', p, { a: de ? de.i : -1 }); }
-    if ((t === 'barril' || t === 'cajon') && this.azar() < 0.55 && this.cosas.filter((x) => x.tipo === 'arma').length < 7) {
+    if ((t === 'barril' || t === 'cajon') && !c.fugaz && this.mapa.lluvia && this.azar() < 0.55 && this.cosas.filter((x) => x.tipo === 'arma').length < 7) {
       const n = this.creaCosa('arma', V(p.x, p.y + 0.3, p.z), this.armaAlAzar());
       n.b.setLinvel(V(v.x * 0.2, 5, v.z * 0.2), true); n.b.setAngvel(V(3, 6, 2), true);
     }
@@ -134,12 +131,14 @@ export class Juego {
   prende(c, t) { if (c.tipo !== 'bomba') return; if (!c.mecha) { c.mecha = t; this.ev('mecha', c.b.translation()); } else c.mecha = Math.min(c.mecha, t); }
   explota(c) {
     const p = c.b.translation(), de = c.lanzadaPor >= 0 ? this.g[c.lanzadaPor] : null;
-    this.borraCosa(c);
+    this.borraCosa(c); this.estalla(p, de);
+  }
+  estalla(p, de, menos) {
     this.ev('bum', p, { a: de ? de.i : -1 });
     charco(this, 'fuego', p, de, 0.85);
     const RAD = 4.4;
     for (const g of this.g) {
-      if (g.eliminado) continue;
+      if (g.eliminado || g === menos) continue;
       const q = g.pos(1), d = dist(p, q);
       if (d > RAD) continue;
       const k = 1 - (d / RAD) ** 1.5, h = norm(V(q.x - p.x, 0, q.z - p.z));
@@ -152,7 +151,7 @@ export class Juego {
       if (d > RAD) continue;
       const k = 1 - d / RAD, h = norm(sub(q, p));
       o.b.setLinvel(V(h.x * 10 * k, 5 * k + 2, h.z * 10 * k), true);
-      if (o.tipo === 'bomba') this.prende(o, 0.25); else if (o.tipo !== 'arma' && o.tipo !== 'vino') { o.vida -= 3 * k; if (o.vida <= 0) this.rompe(o, de); }
+      if (o.tipo === 'bomba') this.prende(o, 0.25); else if (o.tipo !== 'arma' && o.tipo !== 'vino' && o.tipo !== 'tesoro') { o.vida -= 3 * k; if (o.vida <= 0) this.rompe(o, de); }
     }
   }
 
@@ -259,41 +258,22 @@ export class Juego {
     else if (this.fase === 'finRonda' && this.faseT <= 0) { this.ronda++; this.reparte(); }
 
     for (const g of this.g) if (g.bot && !g.eliminado) piensa(this, g, dt);
-    this.trampas(dt); pasoSogas(this, dt);
+    this.trampas(dt); this.modo.paso?.(this, dt); pasoSogas(this, dt);
     for (const g of this.g) g.paso(dt);
     for (const c of this.cosas) if (c.b && !c.enMano) c.vAntes = c.b.linvel();
     this.w.step();
     this.choques(dt);
     this.pasoCosas(dt);
-    if (this.fase === 'juego') { this.pasoCorona(dt); this.reglas(); }
+    if (this.fase === 'juego') { this.pasoCorona(dt); if (this.fase === 'juego') this.modo.reglas(this); }
     this.cuida(dt);
   }
 
-  reglas() {
-    if (this.mapa.modo === 'corona') {
-      if (this.jugado > this.cfg.tiempo) {
-        let m = this.g[0]; for (const g of this.g) if (this.puntosDe(g) > this.puntosDe(m)) m = g;
-        const empate = this.g.some((o) => (o.eq < 0 ? o !== m : o.eq !== m.eq) && Math.floor(this.puntosDe(o)) === Math.floor(this.puntosDe(m)));
-        if (!empate) this.termina(m); // si hay empate se sigue hasta que alguien pase adelante
-      }
-      return;
-    }
-    const vivos = this.g.filter((g) => !g.eliminado);
-    const bandos = new Set(vivos.map((g) => (g.eq < 0 ? 'x' + g.i : g.eq)));
-    if (bandos.size > 1 || this.g.length < 2) return;
-    let gana = vivos[0] || this.ultimoEnCaer;
-    if (!gana) return;
-    for (const o of this.g) if (o === gana || (gana.eq >= 0 && o.eq === gana.eq)) o.rondas++;
-    if (gana.rondas >= this.cfg.meta) { this.termina(gana); return; }
-    this.fase = 'finRonda'; this.faseT = DURA.finRonda; this.ganador = { i: gana.i, eq: gana.eq };
-    this.ev('ronda', gana.pos(1), { a: gana.i });
-  }
-  elimina(g) {
+  elimina(g, como = 'lava') {
     g.sueltaTodo(); g.tiraArma(false); this.pierdeCorona(g);
     const p = g.pos(1), de = g.ultimoDeT > 0 ? g.ultimoDe : -1;
-    this.ev('lava', p, { a: de, b: g.i });
+    this.ev(como, p, { a: de, b: g.i });
     if (de >= 0) { this.g[de].stats.ko++; favorA(this, this.g[de], 30); }
-    g.eliminado = true; this.ultimoEnCaer = g;
+    g.eliminado = true; g.cayo = ++this.caidos; this.ultimoEnCaer = g;
     for (const b of g.b) { b.setLinvel(V(), false); b.setEnabled(false); }
   }
 
@@ -306,13 +286,13 @@ export class Juego {
       for (const b of g.b) { const v = b.linvel(), l = len(v); if (l > 24) b.setLinvel(mul(v, 24 / l), true); }
       const roto = !Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z) || dist(p, q) > 1.3;
       if (roto) this.rescates = (this.rescates || 0) + 1;
-      if (m.modo === 'foso' && p.y < m.muere && !roto) { if (this.fase === 'juego') this.elimina(g); else this.reubica(g); } else if (roto || p.y < m.muere || lenH(p) > m.radio + 3 || p.y > 40) this.reubica(g);
+      if (this.modo.mata && p.y < Math.max(m.muere, this.lava && this.fase === 'juego' ? this.lava.y + 0.1 : -99) && !roto) { if (this.fase === 'juego') this.elimina(g); else this.reubica(g); } else if (roto || p.y < m.muere || lenH(p) > m.radio + 3 || p.y > 40) this.reubica(g);
     }
-    for (const c of [...this.cosas]) if (c.b && !c.enMano) { const p = c.b.translation(); if (!(p.y > -9) || lenH(p) > m.radio + 4) this.borraCosa(c); }
+    for (const c of [...this.cosas]) if (c.b && !c.enMano) { const p = c.b.translation(); if (!(p.y > -9) || lenH(p) > m.radio + (c.tipo === 'tesoro' ? 0 : 4)) this.borraCosa(c); }
   }
   reubica(g) {
     g.sueltaTodo(); g.tiraArma(false); this.pierdeCorona(g);
-    const s = this.mapa.salidas[Math.floor(this.azar() * 6) % this.mapa.salidas.length];
+    const s = this.mapa.reparto && !this.modo.mata ? g.salida : this.mapa.salidas[Math.floor(this.azar() * 6) % this.mapa.salidas.length];
     const v = g.vida; g.reinicia(V(s.x, s.y + 0.1, s.z), Math.atan2(-s.x, -s.z)); g.vida = Math.max(50, v || 50);
     this.ev('vuelve', g.pos(1), { b: g.i });
   }
@@ -359,20 +339,20 @@ export class Juego {
       if (dio || (freno > 6 && rap > 5)) {
         if (c.tipo === 'arma') { c.lanzadaT = 0; if (dio) c.b.setLinvel(V(-v.x * 0.15, 2.5, -v.z * 0.15), true); this.ev('metal', p); if (dio && --c.usos <= 0) { this.ev('seRompeArma', p); this.borraCosa(c); } }
         else if (c.tipo === 'bomba') this.prende(c, 0.05);
-        else { c.vida -= c.tipo === 'anfora' || c.tipo === 'brasero' ? 9 : 2; c.lanzadaT = dio ? 0 : Math.min(c.lanzadaT, 0.5); if (dio) c.b.setLinvel(V(-c.vAntes.x * 0.2, 2.5, -c.vAntes.z * 0.2), true); if (c.vida <= 0) this.rompe(c, this.g[c.lanzadaPor]); else this.ev('madera', p, { v: 2 }); }
+        else { c.vida -= c.tipo === 'anfora' || c.tipo === 'brasero' ? 9 : c.tipo === 'tesoro' ? 0 : 2; c.lanzadaT = dio ? 0 : Math.min(c.lanzadaT, 0.5); if (dio) c.b.setLinvel(V(-c.vAntes.x * 0.2, 2.5, -c.vAntes.z * 0.2), true); if (c.vida <= 0) this.rompe(c, this.g[c.lanzadaPor]); else this.ev('madera', p, { v: 2 }); }
       }
     }
-    if (this.fase !== 'juego') return;
+    const L = m.lluvia; if (this.fase !== 'juego' || !L) return;
     // reposición: armas y barriles caen del cielo, regalo del César
     const armas = this.cosas.filter((c) => c.tipo === 'arma').length, otras = this.cosas.length - armas;
     this.tArma += dt; this.tCosa += dt;
-    if (this.tArma > (m.modo === 'foso' ? 11 : 9)) { this.tArma = 0; if (armas < (m.modo === 'foso' ? 3 : 5)) this.llueve('arma'); }
-    if (this.tCosa > (m.modo === 'foso' ? 9 : 11)) { this.tCosa = 0; if (otras < m.cosas.length) this.llueve(this.azar() < 0.45 ? 'bomba' : ['barril', 'anfora', 'anfora', 'brasero', 'vino'][Math.floor(this.azar() * 5)]); }
+    if (this.tArma > L.arma) { this.tArma = 0; if (armas < L.armas) this.llueve('arma'); }
+    if (this.tCosa > L.cosa) { this.tCosa = 0; if (otras < m.cosas.length) this.llueve(this.azar() < 0.45 ? 'bomba' : ['barril', 'anfora', 'anfora', 'brasero', 'vino'][Math.floor(this.azar() * 5)]); }
   }
   llueve(tipo) {
     const m = this.mapa;
     let p;
-    if (m.modo === 'foso') {
+    if (this.bald.length) {
       const v = this.bald.filter((b) => b.est === 0); if (!v.length) return;
       const z = v[Math.floor(this.azar() * v.length)]; p = V(z.d.c.x || 1.6, 0, z.d.c.z || 1.6);
     } else if (tipo === 'arma') p = m.armas[Math.floor(this.azar() * m.armas.length)];
@@ -429,7 +409,7 @@ export class Juego {
     for (const c of this.catas) {
       if (c.listo > 0) c.listo -= dt;
       if (c.tiro > 0) c.tiro -= dt;
-      if (!juega) continue;
+      if (!juega || (this.lava && this.lava.y > c.p.y)) continue;
       let quien = null;
       for (const g of this.g) if (!g.eliminado && !g.cargadoPor && distH(g.pos(0), c.p) < 0.85 && g.pos(0).y < 1.9) quien = g;
       if (quien && c.listo <= 0) {
@@ -447,7 +427,7 @@ export class Juego {
     }
     // baldosas
     if (this.bald.length) {
-      if (juega) {
+      if (juega && !m.columnas) {
         this.tBald -= dt;
         if (this.tBald <= 0) {
           const v = this.bald.filter((b) => b.est === 0), an = Math.max(...v.map((b) => b.d.anillo), 0);
@@ -458,10 +438,11 @@ export class Juego {
         }
       }
       for (const z of this.bald) {
+        if (z.est === 0 && z.y < 0) { z.y = Math.min(0, z.y + 2.6 * dt); z.b.setNextKinematicTranslation(V(z.d.c.x, z.d.c.y + z.y, z.d.c.z)); }
         if (z.est === 1) {
           z.t -= dt;
           z.b.setNextKinematicTranslation(V(z.d.c.x + Math.sin(this.t * 61) * 0.02, z.d.c.y + Math.sin(this.t * 47) * 0.015, z.d.c.z + Math.cos(this.t * 53) * 0.02));
-          if (z.t <= 0) { z.est = 2; z.v = 0; this.ev('cayoBaldosa', z.d.c, { v: z.d.id }); }
+          if (z.t <= 0) { z.est = 2; z.v = 0; z.sube = 0; this.ev('cayoBaldosa', z.d.c, { v: z.d.id }); }
         } else if (z.est === 2) {
           z.v += 14 * dt; z.y -= z.v * dt;
           if (z.y < -12) { z.est = 3; z.y = -30; }

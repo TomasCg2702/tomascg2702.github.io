@@ -3,11 +3,13 @@ import { V, add, sub, mul, mad, dot, lenH, len, norm, clamp, clampLen, fwdOf, an
 import { G, LARGO_BRAZO } from './gladiador.js';
 
 const ARRIBA = 1.3; // hasta dónde se puede trepar, medido desde el cable
-export const nuevasSogas = (m) => (m.sogas || []).map(([x, y, z, l]) => ({ p: V(x, y, z), l, u: V(0, -1, 0), w: V(), f: V(), L: 0, n: 0, s: 0 }));
+export const nuevasSogas = (m) => (m.sogas || []).map(([x, y, z, l]) => ({ p: V(x, y, z), l, u: V(0, -1, 0), w: V(), f: V(), L: 0, n: 0, s: 0, est: 0, t: 0 })); // est: 0 sana, 1 quemándose, 2 cortada
 export const puntoSoga = (S, s) => mad(S.p, S.u, s);
 
 export function pasoSogas(j, dt) {
   for (const S of j.sogas) {
+    if (S.est === 1 && (S.t -= dt) <= 0) { S.est = 2; j.ev('sogaCorta', S.p, { v: j.sogas.indexOf(S) }); for (const g of j.g) if (g.manos.some((m) => m.en && m.en.soga === j.sogas.indexOf(S))) g.sueltaManos(0.4); }
+    if (S.est === 2) continue;
     const L = S.n ? S.L : S.l * 0.72, u = S.u, g = V(0, -G, 0), tg = mad(g, u, -dot(g, u));
     let w = add(S.w, mul(add(tg, S.f), dt / L)); w = mad(w, u, -dot(w, u)); w = clampLen(mul(w, Math.exp(-(S.n ? 0.14 : 0.8) * dt)), 9.5 / L);
     let q = norm(add(u, mul(w, dt))); if (q.y > -0.36) { const h = Math.hypot(q.x, q.z) || 1, r = Math.sqrt(1 - 0.36 * 0.36); q = V(q.x / h * r, -0.36, q.z / h * r); w = mul(w, 0.4); }
@@ -18,6 +20,7 @@ export function pasoSogas(j, dt) {
 export function buscaSoga(g, h, alto) {
   let r = null, md = LARGO_BRAZO + 0.27; const fw = fwdOf(g.in.yaw);
   g.juego.sogas.forEach((S, k) => {
+    if (S.est === 2) return;
     const s = clamp((h.y + alto - S.p.y) / S.u.y, ARRIBA, S.l - 0.06), p = puntoSoga(S, s), v = sub(p, h), d = len(v), c = (v.x * fw.x + v.z * fw.z) / (lenH(v) || 1);
     if (d < md && (c > -0.1 || lenH(v) < 0.4)) { md = d; r = { k, s, p }; }
   });
