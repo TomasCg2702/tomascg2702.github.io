@@ -25,12 +25,12 @@ function arranca() { // empezó una partida (mía o de la sala)
   enJuego = true; pausa = fin = false; mirando = 0; E.arma(P.cfg.mapa, P.gente); hud.arma(P.gente, MAPAS[P.cfg.mapa], P.yo, P.meta ?? P.j?.cfg.meta); hud.ve(true); menu.cierra(); ctl.suelta(); ctl.activo = true; const f = P.foto(), g = f?.g[P.yo]; if (g) ctl.yaw = Math.atan2(-g.x, -g.z); ctl.pitch = -0.14; ctl.traba(); ent = P.entrena ? new Entrena($('#pasos')) : null; $('#pasos').hidden = !ent;
   if (g == null && P.yo >= 0) porMirar = true;
 }
-let porMirar = false;
+let porMirar = false; // el invitado todavía no recibió la primera foto
 function nuevaSolo(entrena) { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg: entrena ? { mapa: 'torre', total: 2, nivel: 0 } : cfg }); P.alEmpezar = arranca; P.empieza(entrena); }
 function crear() { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg, codigo: nuevoCodigo() }); engancha(); fondoQuieto(); menu.sala(P); }
 function entrar(c) { const cod = limpiaCodigo(c); if (cod.length !== 5) { menu.unirse(c, 'El código tiene 5 letras o números.'); return; } cierraP(); P = new Invitado({ nom: nom(), codigo: cod }); engancha(); fondoQuieto(); menu.esperando(cod, 'Buscando la sala…'); }
 function fondoQuieto() { enJuego = false; hud.ve(false); ctl.activo = false; }
-function engancha() { P.alEmpezar = arranca; P.alAvisar = avisa; P.alCambiar = refresca; P.oculta = () => document.hidden; }
+function engancha() { P.alEmpezar = arranca; P.alAvisar = avisa; P.alCambiar = refresca; }
 function refresca() {
   if (!P || P.esFondo) return; if (P.motivo) { enJuego = false; ctl.activo = false; ctl.destraba(); hud.ve(false); menu.problema({ llena: 'La sala está llena: entran hasta 6.', cerro: 'Quien creó la sala la cerró.', version: 'Uno de los dos tiene una versión vieja del juego. Recarguen la página los dos.' }[P.motivo] || 'Se cortó la conexión con la sala.'); return; }
   if (P.enSala) { if (enJuego) { enJuego = false; ctl.activo = false; ctl.destraba(); hud.ve(false); fin = false; } if (P.codigo) { if (P.soyAnfitrion || P.anf) { if (['', 'sala', 'esperando', 'fin', 'pausa', 'inicio'].includes(menu.cual)) menu.sala(P); } else menu.esperando(P.codigo, P.perdido ? 'No encuentro esa sala. Fijate que el código esté bien y que quien la creó siga con el juego abierto.' : 'Buscando la sala…'); } } else if (enJuego && hud.gente) P.gente.forEach((g, i) => { const d = hud.nombres[i]; if (d && d.firstChild.data !== g.nom) d.firstChild.data = g.nom; hud.gente[i] = g; });
@@ -57,16 +57,15 @@ function termina(f) {
 }
 
 // ---- reloj. La simulación también corre con la pestaña tapada si hay gente conectada
-let previo = 0;
 function simula(ahora) { const dt = Math.min(0.25, (ahora - ult) / 1000); ult = ahora; if (!P) return dt; if (pausa && !P.codigo) return dt; P.avanza(dt, ctl.lee(Math.min(dt, 0.05))); return dt; }
 Latido.cada(100, () => { if (document.hidden && P?.codigo) simula(performance.now()); });
 function cuadro(t) {
-  requestAnimationFrame(cuadro); if (document.hidden) return; const dt = simula(t), f = P?.foto(); void previo;
-  if (!f) { for (const e of P?.sucesos.splice(0) || []) void e; if (E.s && E.fUlt) E.dibuja(E.fUlt, dt, 0, orbitando(dt)); return; } if (f.g.length !== E.m?.length) return;
+  requestAnimationFrame(cuadro); if (document.hidden) return; const dt = simula(t), f = P?.foto();
+  if (!f) { if (P) P.sucesos.length = 0; if (E.s && E.fUlt) E.dibuja(E.fUlt, dt, 0, orbitando(dt)); return; } if (f.g.length !== E.m?.length) return;
   E.fUlt = f; E.yo = P.esFondo ? -1 : P.yo; for (const e of P.sucesos.splice(0)) { E.ef.suceso(e, E); if (!P.esFondo) { son.suceso(e, P.yo); hud.suceso(e, f); ent?.suceso(e, P.yo); } }
   if (enJuego) {
     const g = f.g[P.yo]; ctl.conArma = !!g && g.arma >= 0; if (porMirar && g) { porMirar = false; ctl.yaw = Math.atan2(-g.x, -g.z); } let sigo = P.yo; if (!g || g.fl & FL.eliminado) { const vivos = f.g.map((x, i) => i).filter((i) => !(f.g[i].fl & 1)); if (!vivos.includes(mirando)) mirando = vivos[0] ?? 0; sigo = mirando; if (f.fase === 'fin' && f.gana >= 0) sigo = f.gana; }
-    E.dibuja(f, dt, sigo, { yaw: ctl.yaw, pitch: -ctl.pitch }); hud.pone(f, E.cam, dt, E, P.codigo && !P.soyAnfitrion ? (P.perdido ? 'Esperando a quien creó la sala…' : P.directo ? `${Math.round(P.ping)} ms` : 'Conexión indirecta: va con más retraso') : '', pausa); ent?.pone(f, P, dt);
+    E.dibuja(f, dt, sigo, { yaw: ctl.yaw, pitch: -ctl.pitch }); hud.pone(f, E.cam, dt, E, P.codigo && !P.soyAnfitrion ? (P.perdido ? 'Esperando a quien creó la sala…' : P.directo ? `${Math.round(P.ping)} ms` : 'Conexión indirecta: va con más retraso') : '', pausa, ctl.faltaClic && !fin); ent?.pone(f, P, dt);
     if (f.fase === 'fin' && !fin) termina(f); if (fin && f.fase !== 'fin') fin = false; const o = son.oreja; o.x = E.cam.position.x; o.y = E.cam.position.y; o.z = E.cam.position.z; o.yaw = ctl.yaw; const m = Math.max(...f.g.map((x) => (MAPAS[P.cfg.mapa].modo === 'corona' ? x.puntos / 20 : x.rondas / 3)));
     son.paso(E.mundo.animo, m, f.fase === 'juego' && !pausa); mide(dt);
   } else { E.dibuja(f, dt, 0, orbitando(dt)); son.paso(E.mundo.animo * 0.4, 0, false); if (P.esFondo && f.fase === 'fin' && f.t - (P.finT ||= f.t) > 4) { P.finT = 0; P.cfg.mapa = P.cfg.mapa === 'torre' ? 'foso' : 'torre'; P.empieza(); } }
@@ -79,6 +78,6 @@ try {
   const barra = $('#carga i'); if (!document.createElement('canvas').getContext('webgl2')) throw new Error('sin webgl'); await Promise.all([R.init(), carga((x) => { barra.style.width = Math.round(x * 100) + '%'; })]);
   E = new Escena($('#escena'), aj.calidad); son = new Sonido(aj); ctl = new Control(E.r.domElement, aj); menu = new Menu(hace); hud = new Hud(); menu.alClic = () => son.toca('boton', { v: 0.5, eco: 0 });
   ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); });
-  addEventListener('hashchange', () => { if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); }); addEventListener('pagehide', () => { if (P?.codigo) P.salir(); });
+  addEventListener('hashchange', () => { if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); }); addEventListener('pagehide', () => { if (P?.codigo) P.salir(); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   fondo(); menu.inicio(yo.nom); if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); requestAnimationFrame(cuadro); $('#carga').classList.add('va'); setTimeout(() => $('#carga').remove(), 700); window.CO = { get P() { return P; }, get E() { return E; }, ctl, hace, menu, hud, son };
 } catch (e) { console.error(e); $('#carga p').textContent = String(e.message) === 'sin webgl' ? 'Este navegador no puede mostrar gráficos 3D. Probá con Chrome, Edge o Firefox actualizados, y con la aceleración por hardware activada.' : 'No se pudo cargar el juego. Revisá la conexión y recargá la página.'; }

@@ -191,8 +191,8 @@ export class Muneco {
     pb.parent.updateWorldMatrix(true, false); pb.position.copy(pb.parent.worldToLocal(_v));
     if (this.arma !== g.arma) { this.arma = g.arma; this.empu.clear(); if (g.arma >= 0) this.empu.add(modeloArma(TIPOS_ARMA[g.arma])); }
     this.golpeT = Math.max(0, this.golpeT - dt * 5); this.t += dt;
-    const parpadea = g.fl & FL.seguro ? 0.22 + 0.22 * Math.sin(this.t * 16) : 0, bl = this.golpeT * 0.9;
-    for (const m of this.mats) m.emissive.setRGB(bl + parpadea * 0.5, bl * 0.75 + parpadea * 0.45, bl * 0.55 + parpadea * 0.3);
+    const parpadea = g.fl & FL.seguro ? 0.22 + 0.22 * Math.sin(this.t * 16) : 0, bl = this.golpeT * 0.6;
+    for (const m of this.mats) m.emissive.setRGB(bl + parpadea * 0.5, bl * 0.1 + parpadea * 0.45, bl * 0.03 + parpadea * 0.3);
     this.grupo.updateMatrixWorld(true);
     this.capa.mueve(h.spine_03, this.vel, dt, this);
   }

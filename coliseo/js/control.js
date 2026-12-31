@@ -14,11 +14,14 @@ export class Control {
     addEventListener('mousemove', (ev) => { if (!this.activo || !this.trabado) return; const s = 0.0023 * this.aj.sens, lim = 180; this.gira(-tope(ev.movementX, -lim, lim) * s, -tope(ev.movementY, -lim, lim) * s * (this.aj.invertir ? -1 : 1)); });
     document.addEventListener('pointerlockchange', () => { const antes = this.trabado; this.trabado = document.pointerLockElement === lienzo; if (antes && !this.trabado) { this.suelta(); this.alSoltar?.(); } });
   }
+  // hay que hacer clic para que el navegador preste el mouse
+  get faltaClic() { return this.activo && !this.trabado && !this.usaPad && !this.sinMouse; }
   traba() { if (this.trabado) return; try { const p = this.lienzo.requestPointerLock(); p?.catch?.(() => {}); } catch {} }
   destraba() { if (document.pointerLockElement) document.exitPointerLock(); }
   gira(dy, dp) { this.yaw += dy; this.pitch = tope(this.pitch + dp, -1.05, 0.75); }
   mas(k) { this.e[k] = (this.e[k] + 1) & 255; }
   tecla(c) {
+    if (c === 'KeyJ' || c === 'KeyL' || c.startsWith('Arrow')) this.sinMouse = true;
     if (c === 'Space') this.mas('salto'); else if (c === 'ShiftLeft' || c === 'ShiftRight') this.mas('planchazo'); else if (c === 'KeyF' || c === 'KeyQ') this.mas('patada'); else if (c === 'KeyE') this.mas('usar');
     else if (c === 'KeyJ') this.aprietaMano(0); else if (c === 'KeyL') this.aprietaMano(1); this.alTocar?.(c);
   }

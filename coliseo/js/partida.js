@@ -11,7 +11,6 @@ import { aBase64, deBase64, nuevoId } from './red/codigos.js';
 
 export const VERSION = 1, LUGARES = 6;
 export const COLORES = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24], EQUIPOS = [0xd8342c, 0x2f6fe0];
-export const NOMCOL = ['Rojo', 'Azul', 'Verde', 'Oro', 'Violeta', 'Naranja'];
 const BOTS = ['Brutus', 'Maximus', 'Cátulo', 'Flavio', 'Nerón', 'Gluteus', 'Craso', 'Tiberio', 'Panzus', 'Espartaco', 'Domicio', 'Rufo'];
 const SIN_SENAL = 2600, PASO = 1 / 60;
 const SUCESOS = ['golpe', 'golpazo', 'patada', 'armazo', 'caida', 'barra', 'pinchos', 'quemado', 'nocaut', 'despierta', 'cae', 'salta', 'aire', 'zumba', 'plancha', 'agarra', 'zafa', 'manotazo', 'resbala', 'subio', 'levanta', 'lanza', 'toma', 'metal', 'madera', 'rompe', 'mecha', 'bum', 'seRompeArma', 'corona', 'coronaCae', 'coronaVuelve', 'punto', 'victoria', 'ronda', 'cuenta', 'tic', 'empieza', 'lava', 'vuelve', 'regalo', 'pinchosAviso', 'pinchosSalen', 'catapulta', 'tiembla', 'cayoBaldosa'];
@@ -73,7 +72,7 @@ export class Anfitrion extends Base {
   mandaSala() { this.aTodos({ t: 'sala', v: VERSION, ...this.estado() }); this.alCambiar?.(); }
   aTodos(m) { if (!this.canal) return; let falta = false; for (const p of this.personas) if (p.id !== this.id && !this.con[p.id]?.rtc?.decir(m)) falta = true; if (falta) this.canal.mandar(m); }
   a(id, m) { if (!this.con[id]?.rtc?.decir(m)) this.canal.mandar({ ...m, p: id }); }
-  segundo() { if (this.j && this.oculta?.()) return; const t = ahora(); for (const p of [...this.personas]) { const c = this.con[p.id]; if (p.id !== this.id && c && t - c.oyo > (this.j ? 25000 : 16000)) this.seFue(p.id); } }
+  segundo() { const t = ahora(); for (const p of [...this.personas]) { const c = this.con[p.id]; if (p.id !== this.id && c && t - c.oyo > (this.j ? 25000 : 16000)) this.seFue(p.id); } }
   seFue(id) { const i = this.personas.findIndex((p) => p.id === id); if (i < 0) return; const [p] = this.personas.splice(i, 1); this.con[id]?.rtc?.cerrar(); delete this.con[id]; const g = this.gente?.findIndex((x) => x.id === id) ?? -1; if (g >= 0) { Object.assign(this.gente[g], { id: null, bot: true, mudo: false, nom: p.nom + ' (bot)' }); this.j.g[g].bot = true; this.j.g[g].nivel = this.cfg.nivel; this.aTodos({ ...this.msgEmpieza(), t: 'gente' }); } this.avisa(p.nom + ' se fue'); this.mandaSala(); }
   llega(m) {
     if (m.t === 'hola') { this.entra(m); return; } const c = this.con[m.d]; if (!c) return; c.oyo = ahora();
