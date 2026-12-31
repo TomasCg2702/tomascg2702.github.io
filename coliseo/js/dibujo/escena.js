@@ -40,7 +40,7 @@ export class Escena {
     this.dist += (l - this.dist) * (l < this.dist ? 1 : 1 - Math.exp(-dt * 5)); c.position.copy(_o).addScaledVector(_d, this.dist); c.position.y = Math.max(this.mapa.piso < 0 ? -4.2 : f.lava != null ? Math.max(0.15, f.lava + 0.5) : 0.15, c.position.y);
     if (f.sismo === 2) this.sacude = Math.max(this.sacude, 0.75);
     this.sacude = Math.max(0, this.sacude - dt * 2.4); const s = this.sacude * this.sacude * 0.22; c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s; _q.copy(_o).addScaledVector(_d, -6); c.lookAt(_q); c.rotation.z += Math.sin(this.t * 61) * s * 0.12;
-    const ab = 62 + (g.fl & FL.corre ? 7 : 0); if (Math.abs(c.fov - ab) > 0.05) { c.fov += (ab - c.fov) * (1 - Math.exp(-dt * 5)); c.updateProjectionMatrix(); } // corriendo se abre un poco
+    const ab = 62 + Math.min(22, Math.max(0, 1 - c.aspect) * 40) + (g.fl & FL.corre ? 7 : 0); if (Math.abs(c.fov - ab) > 0.05) { c.fov += (ab - c.fov) * (1 - Math.exp(-dt * 5)); c.updateProjectionMatrix(); } // corriendo se abre un poco
     // la cámara acompaña el equilibrio, y con vino encima da vueltas
     const cae = flojo ? 0 : g.bl || 0; this.ladeo = (this.ladeo || 0) + (cae * 0.07 + (g.pf & PF.borracho ? Math.sin(this.t * 1.7) * 0.075 : 0) - (this.ladeo || 0)) * Math.min(1, dt * 5); c.rotation.z += this.ladeo; void ALTO;
   }

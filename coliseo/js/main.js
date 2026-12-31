@@ -3,6 +3,8 @@ import { carga } from './dibujo/carga.js';
 import { Escena } from './dibujo/escena.js';
 import { Anfitrion, Invitado, cfgSana } from './partida.js';
 import { Control } from './control.js';
+import { Tactil } from './tactil.js';
+import { MenuPad } from './menu-pad.js';
 import { Sonido } from './sonido.js';
 import { Menu, Hud, limpio } from './ui.js';
 import { Entrena } from './entrena.js';
@@ -47,7 +49,7 @@ function refresca() {
   if (!P || P.esFondo) return; if (P.motivo) { enJuego = false; ctl.activo = false; ctl.destraba(); hud.ve(false); menu.problema({ llena: 'La sala está llena: entran hasta 6.', cerro: 'Quien creó la sala la cerró.', version: 'Uno de los dos tiene una versión vieja del juego. Recarguen la página los dos.' }[P.motivo] || 'Se cortó la conexión con la sala.'); return; }
   if (P.enSala) { if (enJuego) { enJuego = false; ctl.activo = false; ctl.destraba(); hud.ve(false); fin = false; } if (P.codigo) { if (P.soyAnfitrion || P.anf) { if (['', 'sala', 'esperando', 'fin', 'tabla', 'pausa', 'inicio'].includes(menu.cual)) menu.sala(P); } else menu.esperando(P.codigo, P.perdido ? 'No encuentro esa sala. Fijate que el código esté bien y que quien la creó siga con el juego abierto.' : 'Buscando la sala…'); } } else if (enJuego && hud.gente) P.gente.forEach((g, i) => { const d = hud.nombres[i]; if (d && d.firstChild.data !== g.nom) d.firstChild.data = g.nom; hud.gente[i] = g; });
 }
-function pausar(si) { if (!enJuego || fin) return; pausa = si; if (si) { ctl.activo = false; ctl.suelta(); ctl.destraba(); menu.pausa(!!P.codigo, P.soyAnfitrion, P.entrena); } else { menu.cierra(); ctl.activo = true; ctl.traba(); } }
+function pausar(si) { if (!enJuego || fin) return; pausa = si; if (si) { ctl.activo = false; ctl.destraba(); menu.pausa(!!P.codigo, P.soyAnfitrion, P.entrena); } else { menu.cierra(); ctl.activo = true; ctl.traba(); } }
 
 const hace = (a, v, el) => {
   son.arranca();
@@ -68,9 +70,9 @@ function termina(f) {
   fin = true; P.sigueA = performance.now() + 11000; const modo = MAPAS[P.mapa].modo, R0 = MODOS[modo].rondas, gente = P.gente, eq = gente[0].eq >= 0, g = f.gana, mio = (i) => i === P.yo || (eq && gente[i]?.eq === gente[P.yo]?.eq), nomEq = (q) => (q ? 'Azul' : 'Rojo');
   const filas = f.g.map((x, i) => ({ ...gente[i], p: Math.floor(R0 ? x.rondas : x.puntos), i })).sort((a, b) => (b.i === g) - (a.i === g) || b.p - a.p).map((x) => ({ nom: x.nom, color: x.color, dato: R0 ? `${x.p} ${x.p === 1 ? 'ronda' : 'rondas'}` : DATO[modo](x.p) })), titulo = (i) => (mio(i) ? '¡Ganaste!' : eq ? `Gana el ${nomEq(gente[i]?.eq)}` : `Ganó ${limpio(gente[i]?.nom || 'nadie')}`);
   const id = P.n; setTimeout(() => {
-    if (!P || P.n !== id || !fin || P.enSala) return; const T = P.torneo; ctl.activo = false; ctl.suelta();
-    if (T) { const t = tabla(T, gente).map((x) => ({ nom: x.eq >= 0 ? 'Equipo ' + nomEq(x.eq) : gente[x.i].nom, color: gente[x.i]?.color ?? 0x888888, p: x.p, mas: x.mas, i: x.i, yo: x.i >= 0 && mio(x.i) })); if (!ultimoJuego(T)) { menu.tabla(t, titulo(g), MAPAS[P.mapa], MAPAS[T.lista[T.i + 1]], T, P.soyAnfitrion); return; } ctl.destraba(); menu.fin(t.map((x) => ({ ...x, dato: `${x.p} puntos` })), t[0].yo ? '¡Campeón de Roma!' : `Campeón: ${limpio(t[0].nom)}`, P.soyAnfitrion, !!P.codigo, 'Otro torneo'); return; }
-    ctl.destraba(); menu.fin(filas, titulo(g), P.soyAnfitrion, !!P.codigo);
+    if (!P || P.n !== id || !fin || P.enSala) return; const T = P.torneo; ctl.activo = false; ctl.destraba();
+    if (T) { const t = tabla(T, gente).map((x) => ({ nom: x.eq >= 0 ? 'Equipo ' + nomEq(x.eq) : gente[x.i].nom, color: gente[x.i]?.color ?? 0x888888, p: x.p, mas: x.mas, i: x.i, yo: x.i >= 0 && mio(x.i) })); if (!ultimoJuego(T)) { menu.tabla(t, titulo(g), MAPAS[P.mapa], MAPAS[T.lista[T.i + 1]], T, P.soyAnfitrion); return; } menu.fin(t.map((x) => ({ ...x, dato: `${x.p} puntos` })), t[0].yo ? '¡Campeón de Roma!' : `Campeón: ${limpio(t[0].nom)}`, P.soyAnfitrion, !!P.codigo, 'Otro torneo'); return; }
+    menu.fin(filas, titulo(g), P.soyAnfitrion, !!P.codigo);
   }, 3000);
 }
 
@@ -78,7 +80,10 @@ function termina(f) {
 function simula(ahora) { const dt = Math.min(0.25, (ahora - ult) / 1000); ult = ahora; if (!P) return dt; if (pausa && !P.codigo) return dt; P.avanza(dt, ctl.lee(Math.min(dt, 0.05))); return dt; }
 Latido.cada(100, () => { if (document.hidden && P?.codigo) simula(performance.now()); });
 function cuadro(t) {
-  requestAnimationFrame(cuadro); if (document.hidden) return; const dt = simula(t), f = P?.foto();
+  requestAnimationFrame(cuadro); if (document.hidden) return;
+  ctl.joystick(Math.max(0, Math.min(0.05, (t - ult) / 1000)));
+  ctl.tactil.muestra(ent && !ent.listo);
+  const dt = simula(t), f = P?.foto();
   if (!f) { if (P) P.sucesos.length = 0; if (E.s && E.fUlt) E.dibuja(E.fUlt, dt, 0, orbitando(dt)); return; } if (f.g.length !== E.m?.length) return;
   E.fUlt = f; E.yo = P.esFondo ? -1 : P.yo; for (const e of P.sucesos.splice(0)) { E.ef.suceso(e, E); if (!P.esFondo) { son.suceso(e, P.yo); hud.suceso(e, f); ent?.suceso(e, P.yo); } }
   if (enJuego) {
@@ -97,10 +102,20 @@ function mide(dt) { cuadros++; if (dt > 0.034) lentos++; if (cuadros > 300) { if
 try {
   const barra = $('#carga i'); if (!document.createElement('canvas').getContext('webgl2')) throw new Error('sin webgl'); await Promise.all([R.init(), carga((x) => { barra.style.width = Math.round(x * 100) + '%'; })]);
   E = new Escena($('#escena'), aj.calidad); son = new Sonido(aj); ctl = new Control(E.r.domElement, aj); menu = new Menu(hace); hud = new Hud(); menu.alClic = () => son.toca('boton', { v: 0.5, eco: 0 });
+  ctl.tactil = new Tactil(ctl, $('#tactil'));
+  const navegacion = new MenuPad(menu);
+  ctl.alMenu = (...args) => navegacion.lee(...args);
+  ctl.alCambiar = () => {
+    navegacion.actualiza();
+    hud.cache.modo = null;
+    ent?.muestra();
+    ctl.tactil.muestra(ent && !ent.listo);
+  };
+  ctl.alTocar = c => { if (c === 'KeyN') ent?.saltea(); };
   ctl.alCtrl = () => avisa('Agachate con Z: Ctrl + W te cierra la pestaña');
   // si igual se escapa una combinación que cierra la pestaña, el navegador pregunta antes
   addEventListener('beforeunload', (e) => { if (enJuego && !fin) { e.preventDefault(); e.returnValue = ''; } });
-  ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && menu.cual === 'tabla') { e.preventDefault(); seguir(); } if (e.code === 'KeyH' && enJuego && !e.repeat) { aj.chuleta = !aj.chuleta; guarda('ajustes', aj); hud.chuleta(aj.chuleta); } });
+  ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && menu.cual === 'tabla') { e.preventDefault(); seguir(); } if (e.code === 'KeyH' && enJuego && !e.repeat) { aj.chuleta = !aj.chuleta; guarda('ajustes', aj); hud.chuleta(aj.chuleta); } });
   addEventListener('hashchange', () => { if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); }); addEventListener('pagehide', () => { if (P?.codigo) P.salir(); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   fondo(); menu.inicio(yo.nom); if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); requestAnimationFrame(cuadro); $('#carga').classList.add('va'); setTimeout(() => $('#carga').remove(), 700); window.CO = { get P() { return P; }, get E() { return E; }, ctl, hace, menu, hud, son };
 } catch (e) { console.error(e); $('#carga p').textContent = String(e.message) === 'sin webgl' ? 'Este navegador no puede mostrar gráficos 3D. Probá con Chrome, Edge o Firefox actualizados, y con la aceleración por hardware activada.' : 'No se pudo cargar el juego. Revisá la conexión y recargá la página.'; }

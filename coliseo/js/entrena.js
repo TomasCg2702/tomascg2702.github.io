@@ -17,9 +17,44 @@ const PASOS = [
   ['Hamacate y saltá', `Mirá derecho, ${k('W')} y ${k('S')} para tomar envión, y ${k('Espacio')} para salir volando`, { cuadro: (s, f, g) => { if (g.pf & PF.soga) s.c = f.t; else if (s.c && f.t - s.c < 0.4 && s.x != null && f.t > s.t0 && Math.hypot(g.x - s.x, g.z - s.z) / (f.t - s.t0) > 2) return true; s.x = g.x; s.z = g.z; s.t0 = f.t; return false; } }],
   ['Ponete la corona', 'Está arriba de todo. Trepá, o volá en una catapulta', { ev: (e, yo) => e.k === 'corona' && e.a === yo }],
 ];
+// La condición de cada paso es idéntica para todos los dispositivos.
+const TACTO = [
+  'Mové el círculo izquierdo hasta el borde para correr. Deslizá fuera de los botones para mirar.',
+  'Tocá Agarrar y deslizá hacia arriba. Tocá Soltar para aflojar.',
+  'Tocá rápido Izq. y Der. sin mantenerlos.',
+  'Tocá Patada cerca del muñeco.',
+  'Pegate al muñeco y tocá Agarrar.',
+  'Mirá al frente o arriba y tocá Soltar.',
+  'Usar cerca del arma y después Der. para pegar.',
+  'Tocá Saltar en la franja roja cuando llegue el tronco.',
+  'En la escalera, tocá Agarrar, saltá hacia la pared y avanzá.',
+  'Agarrar y Saltar. Mirá arriba, avanzá y alterná toques en Izq. y Der.',
+  'Mirá al frente, movete adelante y atrás y tocá Saltar.',
+];
+const PAD = [
+  'Palanca izquierda para caminar y derecha para mirar. Apretá la izquierda en movimiento para correr.',
+  'Mantené LT y RT y mirá hacia arriba.',
+  'Toques cortos en LT y RT, alternando.',
+  'Apretá X.',
+  'Pegate al muñeco y mantené LT y RT.',
+  'Mirá al frente o arriba y soltá los gatillos.',
+  'Y junto al arma y RT para pegar.',
+  'Apretá A en la franja roja cuando llegue el tronco.',
+  'En la escalera, mantené LT y RT, saltá con A hacia la pared y avanzá.',
+  'Saltá con LT y RT apretados. Mirá arriba, avanzá y soltá y apretá un gatillo por vez.',
+  'Mirá al frente, movete adelante y atrás y saltá con A.',
+];
 export class Entrena {
   constructor(el) { this.el = el; this.i = 0; this.s = {}; this.muestra(); }
-  muestra() { this.el.innerHTML = PASOS.map(([t, c], i) => `<li class="${i < this.i ? 'ya' : i === this.i ? 'ahora' : ''}">${i < this.i ? '✓ ' : ''}${t}${i === this.i ? `<small>${c}</small>` : ''}</li>`).join('') + (this.i >= PASOS.length ? '<li class="ahora">¡Listo para la arena!<small>Apretá Esc y elegí Salir para jugar en serio</small></li>' : `<li><small>${k('N')} para saltear este paso</small></li>`); }
+  get listo() { return this.i >= PASOS.length; }
+  muestra() {
+    const modo = document.body.dataset.control;
+    const consejos = modo === 'pad' ? PAD : modo === 'tacto' ? TACTO : [];
+    const salir = modo === 'pad' ? 'Start' : modo === 'tacto' ? 'Pausa' : 'Esc';
+    const omitir = modo === 'tacto' ? '' : `<li><small>${k(modo === 'pad' ? 'Back' : 'N')} para saltear este paso</small></li>`;
+    this.el.innerHTML = PASOS.map(([t, c], i) => `<li class="${i < this.i ? 'ya' : i === this.i ? 'ahora' : ''}">${i < this.i ? '✓ ' : ''}${t}${i === this.i ? `<small>${consejos[i] || c}</small>` : ''}</li>`).join('')
+      + (this.listo ? `<li class="ahora">¡Listo para la arena!<small>Apretá ${salir} y elegí Salir para jugar en serio</small></li>` : omitir);
+  }
   sigue() { this.i++; this.s = {}; this.muestra(); }
   saltea() { if (this.i < PASOS.length) this.sigue(); }
   suceso(e, yo) { const p = PASOS[this.i]; if (p?.[2].ev?.(e, yo)) this.sigue(); }

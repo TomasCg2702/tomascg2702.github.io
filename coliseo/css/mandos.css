@@ -1,0 +1,176 @@
+/* Los bordes seguros incluyen la cámara del teléfono y la barra de gestos. */
+:root {
+  --iz: env(safe-area-inset-left, 0px);
+  --de: env(safe-area-inset-right, 0px);
+  --sup: env(safe-area-inset-top, 0px);
+  --inf: env(safe-area-inset-bottom, 0px);
+  --bot: clamp(46px, 14vmin, 70px);
+  --margen: clamp(10px, 3vmin, 22px);
+  --rueda: clamp(103px, 32vmin, 155px);
+}
+#menu { overscroll-behavior: contain; -webkit-tap-highlight-color: transparent; }
+#menu button { touch-action: manipulation; scroll-margin-block: 10px; }
+#menu .manual { display: grid; gap: 12px; }
+#menu .manual h3 { font-size: 19px; }
+#menu .manual dd { margin: 0; min-width: 0; }
+#menu .manual:not(.teclas-pc), .consejo-tacto { display: none; }
+[data-control=tacto] .consejo-tacto { display: block; }
+[data-control=tacto] #menu .manual.tacto, [data-control=pad] #menu .manual.pad { display: grid; }
+:is([data-control=tacto],[data-control=pad]) #menu .teclas-pc { display: none; }
+[data-control=pad] #menu { padding-bottom: calc(52px + var(--inf)); scroll-padding-bottom: calc(46px + var(--inf)); }
+#menu .elegido, #teclado-pad .elegido {
+  outline: 3px solid #fff1b0; outline-offset: 2px;
+  box-shadow: 0 0 18px #f2b93b88;
+}
+#menu .seg .elegido { outline-offset: -4px; outline-color: white; box-shadow: inset 0 0 0 5px #432009; }
+#guia-pad {
+  position: fixed; z-index: 12; left: 50%; transform: translateX(-50%); bottom: var(--inf);
+  border: 1px solid #ce9752; border-bottom: none; border-radius: 9px 9px 0 0;
+  padding: 6px 14px; background: #211007ed; white-space: nowrap; pointer-events: none;
+  font: 800 clamp(13px, 3vw, 17px)/1.4 var(--texto);
+}
+#guia-pad b { color: var(--oro); }
+#teclado-pad {
+  position: fixed; inset: 0; z-index: 15; background: #180c08d9;
+  display: grid; align-items: safe center; justify-items: center; overflow-y: auto;
+  padding: max(var(--sup), 8px) 8px max(var(--inf), 8px);
+}
+#teclado-pad > div { width: min(570px, 100%); padding: 10px; background: var(--cuero); border: 2px solid #ae7537; border-radius: 9px; text-align: center; }
+#teclado-pad output { font: 800 23px/1.1 var(--texto); color: var(--oro); }
+#teclado-pad section { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin: 10px 0; }
+#teclado-pad button { border-radius: 4px; background: #5e301a; border: 1px solid #bd8244; padding: 0; height: clamp(30px, 11vh, 50px); font-weight: 800; }
+#teclado-pad button:nth-last-child(-n+2), #teclado-pad button.espacio { grid-column: span 2; }
+#teclado-pad button.elegido { background: var(--oro); color: var(--noche); }
+#teclado-pad p { font-size: 14px; color: var(--arena); }
+
+/* Superficie libre para la cámara. No se bloquea el desplazamiento del menú. */
+#tactil {
+  position: fixed; inset: 0; z-index: 7; touch-action: none; overflow: hidden;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+#tactil * { touch-action: none; }
+#tactil .acciones {
+  position: absolute; right: calc(var(--de) + var(--margen)); bottom: calc(var(--inf) + var(--margen));
+  display: grid; grid-template-columns: repeat(3, var(--bot)); gap: clamp(4px, 1.4vmin, 9px);
+}
+#tactil button {
+  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  width: var(--bot); height: var(--bot); padding: 0; border: 1.5px solid #f2c681bd;
+  border-radius: 30%; color: #fff2d2; background: linear-gradient(165deg, #57331bd9, #1d100abf);
+  box-shadow: inset 0 1px 0 #ffecc62e, 0 2px 4px #18080075; text-shadow: 0 1px 2px #1c0e05;
+  font: 800 clamp(11px, 3.1vmin, 15px)/1.05 var(--texto); gap: 2px;
+}
+#tactil button > * { pointer-events: none; }
+#tactil svg { width: 46%; height: 46%; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#tactil [data-t=izq] svg { transform: scaleX(-1); }
+#tactil :is([data-t=izq],[data-t=der]) { background: linear-gradient(#ba412de8,#692114d9); border-color: #fea485; }
+#tactil [data-t=ambas], #tactil [data-t=salto] { border-color: #ffd074; color: #ffda86; }
+#tactil button.activo { background: var(--oro); color: var(--noche); border-color: white; text-shadow: none; transform: scale(.95); }
+#tactil > button {
+  position: absolute; top: calc(var(--sup) + 8px); width: clamp(44px, 11vmin, 54px); height: clamp(44px, 11vmin, 54px);
+  border-radius: 50%; font-size: 11px; gap: 0;
+}
+#tactil [data-t=pausa] { right: calc(var(--de) + var(--margen)); }
+#tactil [data-t=fijar] { left: calc(var(--iz) + var(--margen)); }
+#tactil [data-t=saltarPaso] { right: calc(var(--de) + var(--margen)); top: calc(var(--sup) + clamp(58px, 14vmin, 70px)); border-radius: 12px; width: 56px; font-size: 14px; }
+.palanca {
+  position: absolute; left: calc(var(--iz) + var(--margen) * 2); bottom: calc(var(--inf) + var(--margen) * 2);
+  width: var(--rueda); height: var(--rueda); border-radius: 50%; border: 2px solid #ffdb91bf;
+  background: radial-gradient(#24110962 54%, #3d1f0bb0 55%); box-shadow: 0 2px 8px #0005; display: grid; place-items: center;
+}
+.palanca span { position: absolute; top: 2px; font-size: 13px; font-weight: 800; color: #ffe2a9; text-shadow: 0 1px 3px black; }
+.palanca i { width: 43%; height: 43%; border-radius: 50%; border: 2px solid #ffe3a7; background: radial-gradient(circle at 45% 30%, #edb551e0, #9a561bde); box-shadow: 0 3px 8px #0008; }
+.palanca.corre { border-color: #fff4c1; box-shadow: inset 0 0 15px var(--oro); }
+.palanca.corre i { background: #ffcc51; }
+/* La luz sobre cada puño conserva la indicación de agarre al trepar. */
+#hud:has(#c-mi.bien, #c-mi.va) + #tactil [data-t=izq]::after,
+#hud:has(#c-md.bien, #c-md.va) + #tactil [data-t=der]::after {
+  content: ""; position: absolute; top: 4px; right: 5px; background: #adff89;
+  width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 4px #122707;
+}
+#hud:has(#c-mi.va) + #tactil [data-t=izq]::after,
+#hud:has(#c-md.va) + #tactil [data-t=der]::after { background: #ffdc56; }
+[data-control=tacto] :is(#cuerpo, #chuleta) { display: none; }
+[data-control=pad] #chuleta:has(div:only-child) { display: none; }
+
+/* Espacio para las acciones y la información de partida, también con seis jugadores. */
+@media (max-width: 960px), (max-height: 610px), (pointer: coarse) {
+  #menu {
+    padding: calc(16px + var(--sup)) calc(16px + var(--de)) calc(16px + var(--inf)) calc(16px + var(--iz));
+    gap: 12px; justify-content: flex-start; overflow-x: hidden;
+  }
+  #menu .b { min-height: 44px; padding: 9px 14px; font-size: 17px; }
+  #menu .b.m { font-size: 15px; }
+  #menu .baja { font-size: 17px; }
+  #menu .seg button { min-height: 44px; font-size: 15px; padding-inline: 5px; }
+  #menu .manual .teclas { gap: 8px 12px; font-size: 16px; }
+  #menu .manual dt { white-space: normal; }
+  #menu .manual.teclas-pc dt { max-width: 120px; }
+  #menu .mapas { gap: 7px; }
+  #menu .mapa span { padding: 6px; font-size: 15px; }
+  #menu .mapa small { font-size: 13px; }
+  #menu .op { min-width: 0; }
+  #menu > .cod { max-width: 300px; }
+  #menu.velo { background: #1a0d08dc; }
+  .pt { flex: 1; min-width: 0; padding: 3px 4px; border-bottom-width: 2px; }
+  .pt b { font-size: clamp(11px, 2vmin, 14px); }
+  .pt u, .pt s { margin-top: 3px; height: 6px; gap: 1px; }
+  .pt s i { width: 6px; height: 6px; border-width: 1px; }
+  #marcador { top: calc(var(--sup) + 8px); width: min(580px, 100% - var(--iz) - var(--de) - 138px); justify-content: center; gap: 3px; }
+  #reloj { font-size: 16px; min-width: 44px; }
+  #objetivo { top: calc(var(--sup) + 42px); font-size: 13px; white-space: normal; width: fit-content; max-width: 65%; padding: 4px 8px; }
+  #grande { font-size: clamp(26px, 6vmin, 56px); top: 30%; }
+  #grande small { font-size: 15px; margin: 6px auto; max-width: 60%; }
+  #dicho { font-size: 21px; top: 26%; }
+  #dicho small { font-size: 14px; }
+  #noticias { left: calc(var(--iz) + 8px); top: calc(var(--sup) + 64px); justify-items: start; max-width: 28%; }
+  #noticias p { font-size: 12px; line-height: 1.1; padding: 3px 5px; }
+  #noticias p:not(:last-child) { display: none; }
+  #red { bottom: auto; top: calc(var(--sup) + 44px); right: calc(var(--de) + 65px); font-size: 11px; max-width: 18%; }
+  #nombres div { font-size: 12px; line-height: 15px; }
+  #pasos {
+    top: calc(var(--sup) + 9px); left: 50%; transform: translateX(-50%); gap: 3px; padding: 6px 10px;
+    width: min(415px, 100% - var(--de) - var(--iz) - 154px); line-height: 1.15;
+  }
+  #pasos li:not(.ahora) { display: none; }
+  #pasos li.ahora { font-size: 15px; }
+  #pasos li small { font-size: 14px; }
+  #hud:has(#pasos:not([hidden])) :is(#marcador, #objetivo, #noticias, #pista) { display: none; }
+  #cuerpo { grid-template-columns: 80px minmax(100px,170px) 80px; bottom: calc(5px + var(--inf)); gap: 4px; width: min(95%, 338px); }
+  #cuerpo .cj, #modo { padding: 3px; font-size: 12px; gap: 2px; }
+  #cuerpo .cj kbd, #modo b, #modo span { font-size: 12px; line-height: 1.1; }
+  #pista { bottom: calc(var(--inf) + 69px); font-size: 14px; line-height: 1.15; padding: 5px; max-width: 60%; }
+  #pista kbd { font-size: 12px; padding: 0 4px; }
+  #yo { gap: 2px; width: min(140px, 18vw); bottom: calc(var(--inf) + 8px); left: calc(var(--iz) + 8px); }
+  #yo .barra { height: 14px; border-width: 1px; }
+  #yo .barra span { display: block; font-size: 11px; line-height: 12px; padding: 0; text-align: center; }
+  #arma { font-size: 13px; text-align: center; }
+}
+[data-control=tacto] #yo { width: clamp(118px, 24vw, 215px); gap: 3px; bottom: calc(var(--inf) + 10px); left: 50%; transform: translateX(-50%); }
+[data-control=tacto] #pista { font-size: 14px; bottom: calc(var(--inf) + 83px); width: min(32vw, 345px); }
+@media (max-aspect-ratio: 13/10) {
+  [data-control=tacto] #yo { bottom: calc(var(--inf) + 3 * var(--bot) + 50px); width: 48vw; }
+  [data-control=tacto] #pista { bottom: calc(var(--inf) + 3 * var(--bot) + 128px); width: 82vw; max-width: 450px; }
+  .palanca { left: calc(var(--iz) + var(--margen)); }
+  #noticias { top: calc(var(--sup) + 78px); max-width: 40%; }
+  #grande small { max-width: 90%; }
+}
+@media (orientation: portrait) {
+  #menu .lista, #menu .lista .b { width: 100%; }
+  #menu .fila .b { flex: 1 1 auto; }
+  #menu .op input[type=text] { max-width: none; }
+  #yo { width: 130px; bottom: calc(var(--inf) + 78px); }
+  #pista { bottom: calc(var(--inf) + 150px); width: 90%; max-width: 340px; }
+  #red { top: calc(var(--sup) + 75px); right: calc(var(--de) + 8px); max-width: 40%; }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #menu { background: linear-gradient(90deg, #1a0d08f5, #1a0d0880 90%); gap: 10px; }
+  #menu .lista:not(.velo .lista) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; align-items: stretch; }
+  #menu .mapas { grid-template-columns: repeat(4, 1fr); }
+  #menu .mapa { aspect-ratio: 1.65; }
+  #menu .op { grid-template-columns: 140px 1fr; gap: 7px; }
+  #menu .b small { display: none; }
+  #menu .baja { max-width: 64ch; }
+  #menu h1 { font-size: 32px; }
+  #menu h1 br { display: none; }
+}
