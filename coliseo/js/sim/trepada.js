@@ -104,7 +104,7 @@ export function escalar(g, dt) {
   const quiere = hacia > 0.25 ? 1 : hacia < -0.25 ? 0 : clamp((0.3 - e.pitch) / 0.8, 0, 1);
   tr.tira += clamp(quiere - tr.tira, -2.4 * dt, 3.4 * dt); const t = smooth(tr.tira), meta = A.y - lerp(L0, CERCA, t);
   const vt = clamp((meta - H.y) * 9, -2.6, 2.35) + vm.y, dvy = G * dt + clamp((vt - v.y) * 0.3, -G * dt, 0.5), fr = dt * (0.9 + 3 * t), cola = (dot(A, lat) - dot(H, lat)) * 5 * t;
-  const dl = costado * 7 * dt + clamp((cola - dot(sub(v, vm), lat)) * 0.14 * t, -0.3, 0.3), dn = (hacia < -0.25 ? 7 : -2.2 * t) * dt;
+  const dl = costado * 7 * dt + clamp((cola - dot(sub(v, vm), lat)) * 0.14 * t, -0.3, 0.3), hondo = (pa.x - A.x) * n.x + (pa.z - A.z) * n.z, vn = dot(sub(v, vm), n), dn = hacia < -0.25 ? 7 * dt : clamp((clamp((0.31 - hondo) * 7, -1.2, 1.6) - vn) * (hondo < 0.31 ? 0.16 : 0.1 * t), -0.25, 0.3); // apenas separado de la pared: que entren las piernas
   g.empuja(V(lat.x * dl + n.x * dn - (v.x - vm.x) * fr, t > 0.02 ? dvy : 0, lat.z * dl + n.z * dn - (v.z - vm.z) * fr));
   if (amarra(g, A, g.hombroMedio(s), L0, vm) > 1.25) { g.sueltaManos(0.4); return false; }
   // el torso cuelga de las manos: se inclina para el lado del que lo sostienen
@@ -118,6 +118,8 @@ export function escalar(g, dt) {
       const x = a.en.borde && b.en.borde ? null : a.en.borde ? b : b.en.borde ? a : b, h = x && hombro(x.lado), ap = x && buscaApoyo(g, V(h.x, Math.max(h.y, ya - 0.3), h.z), x.lado, 0.16, 0.55, mul(n, -1));
       if (ap && (ap.borde ? !x.en.borde : ap.p.y > yb + 0.12)) { ponMano(g, x, ap, 0.24); tr.paso = 0.26; } else tr.paso = 0.12;
     }
+  } else if (!viaja && tr.paso <= 0 && jala > 0.2 && m.some((x) => !x.en.borde)) { // tirando con la mirada: si quedó un borde al alcance, la mano se pasa ahí
+    const x = m.find((q) => !q.en.borde), h = hombro(x.lado), ap = buscaApoyo(g, h, x.lado, 0.1, 0.55, mul(n, -1)); tr.paso = 0.12; if (ap && ap.borde) ponMano(g, x, ap, 0.2);
   } else if (!viaja && tr.paso <= 0 && Math.abs(costado) > 0.35 && Math.abs(hacia) < 0.7) costea(g, m, n, lat, Math.sign(costado), tr);
   g.yaw += clamp(angDiff(g.yaw, Math.atan2(-n.x, -n.z)), -6 * dt, 6 * dt); g.enPiso = false; g.caidaV = 0; g.camina = 0;
   return true;

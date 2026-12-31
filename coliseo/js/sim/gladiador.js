@@ -812,15 +812,16 @@ export class Gladiador {
   }
   // sin piso, las piernas cuelgan flojas y se hamacan con el cuerpo; solo se doblan para algo: saltar, abrazar la soga, subir una rodilla al borde
   cuelgaPierna(l, f, fw, de, tr, su) {
-    const s = l ? 1 : -1, pen = this.pen, vy = this.vel().y; let a, r, ab = 0.09, k = 0.13, ri = 9;
+    const s = l ? 1 : -1, pen = this.pen, vy = this.vel().y; let a, r, ab = 0.09, k = 0.13, ri = 9, rod = fw;
     if (tr && tr.soga && !su) { // los pies aprietan la soga
       const S = this.juego.sogas[tr.k]; if (S) { const enc = clamp((1.05 - tr.off) / 0.5, 0, 1); this.pierna(l, add(puntoSoga(S, S.L + lerp(0.8, 0.56, enc)), mul(de, s * 0.05)), mad(fw, de, s * 0.9), 0.2 * f, 12); return; }
     }
     if (su) { const u = smooth((su.u - (l ? 0.34 : 0.6)) / 0.42); a = lerp(0.15, l ? 1.35 : 0.95, u); r = lerp(0.4, l ? 2.05 : 1.6, u); k = 0.22; ri = 11; }
-    else if (tr) { const m = this.manos[l], sube = m.en && m.en.v < 1 && tr.tira > 0.5 ? Math.sin(m.en.v * Math.PI) : 0, q = tr.tira; a = 0.06 + 0.3 * q + 0.4 * sube + (l ? 0.07 : 0); r = 0.22 + 0.45 * q + 0.6 * sube + (l ? 0.16 : 0); }
+    else if (tr) { const m = this.manos[l], sube = m.en && m.en.v < 1 && tr.tira > 0.5 ? Math.sin(m.en.v * Math.PI) : 0, q = tr.tira; // contra la pared las rodillas van para afuera, como una rana
+      a = 0.02 + 0.1 * q; ab = 0.1 + 0.16 * q + 0.62 * sube; r = 0.2 + 0.4 * q + 0.85 * sube + (l ? 0.12 : 0); rod = mad(fw, de, s * (0.5 * q + 1.6 * sube)); }
     else { const sa = clamp(vy / 5, -1, 1), enc = 0.5 + 0.5 * sa; a = 0.1 + 0.42 * enc + (l ? 0.16 : -0.1); r = 0.28 + 0.75 * enc + (l ? 0.2 : 0); k = 0.16; ri = 10; }
     let px = pen.x, pz = pen.z; const ad = px * fw.x + pz * fw.z; if (tr && !su && ad > 0.12) { px -= fw.x * (ad - 0.12); pz -= fw.z * (ad - 0.12); } // contra la pared no hay lugar para hamacarse
-    const d = norm(add(V(px, -Math.cos(a), pz), add(mul(fw, Math.sin(a)), mul(de, s * ab)))), q = limb(d, fw);
+    const d = norm(add(V(px, -Math.cos(a), pz), add(mul(fw, Math.sin(a)), mul(de, s * ab)))), q = limb(d, rod);
     this.miembro(l ? 9 : 7, q, qmul(q, qx(r)), k * f, ri);
   }
   // la pierna llega hasta donde está clavado el pie (o hasta donde lo lleva la zancada)
