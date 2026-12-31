@@ -74,8 +74,8 @@ export function agarraMundo(g, m, h, puño) {
   const camina = Math.hypot(g.in.mx, g.in.mz) > 0.3, mio = g.elev; if (g.enPiso && !(m.t > 0.12 && camina) && !(m.t > 0.3)) return;
   const ap = buscaApoyo(g, h, m.lado, 0, g.enPiso && !camina ? mio : Math.max(mio, 0.55)) || (!g.enPiso || g.in.pitch < -0.5 || g.in.pitch > 0.35 ? palma(g, h, g.brazo()) : null);
   if (!ap || (ap.piso && g.enPiso && (m.t < 0.4 || camina))) return;
-  m.busca = ap.p; const d = dist(puño, ap.p);
-  if (d < 0.32 || (m.t > 0.2 && dist(h, ap.p) < LARGO_BRAZO + 0.16)) ponMano(g, m, ap, clamp(d / 5.5, 0.05, 0.13));
+  m.busca = ap.p; const d = dist(puño, ap.p); // cayendo se prende rápido; si todavía sube, que aproveche el salto
+  if (d < 0.32 || (m.t > (g.enPiso || g.vel().y > 1 ? 0.2 : 0.08) && dist(h, ap.p) < LARGO_BRAZO + 0.16)) ponMano(g, m, ap, clamp(d / 5.5, 0.05, 0.13));
 }
 
 // ---- los brazos como sogas: más allá del largo no hay quien estire

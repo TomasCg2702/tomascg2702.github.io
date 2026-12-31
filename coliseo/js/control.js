@@ -7,7 +7,7 @@ const MANOS = { KeyJ: 0, KeyL: 1 };
 
 export class Control {
   constructor(lienzo, ajustes) {
-    Object.assign(this, { lienzo, aj: ajustes, yaw: 0, pitch: -0.14, t: {}, mano: [null, null], activo: false, conArma: false, pad: {}, usaPad: false, fija: false });
+    Object.assign(this, { lienzo, aj: ajustes, yaw: 0, pitch: -0.14, t: {}, mano: [null, null], activo: false, conArma: false, colgado: false, enAire: false, pad: {}, usaPad: false, fija: false });
     this.e = entradaVacia();
     addEventListener('keydown', (ev) => {
       if (!this.activo || ev.target.matches?.('input')) return;
@@ -17,11 +17,11 @@ export class Control {
       if (ev.repeat) return;
       this.t[ev.code] = 1; this.usaPad = false; this.tecla(ev.code);
     });
-    addEventListener('keyup', (ev) => { this.t[ev.code] = 0; if (ev.code in MANOS) this.sueltaMano(MANOS[ev.code]); });
+    addEventListener('keyup', (ev) => { this.t[ev.code] = 0; if (ev.code in MANOS) this.sueltaMano(MANOS[ev.code], ev.timeStamp); });
     addEventListener('blur', () => this.suelta());
     lienzo.addEventListener('contextmenu', (ev) => ev.preventDefault());
-    addEventListener('mousedown', (ev) => { if (!this.activo || !this.trabado) return; ev.preventDefault(); this.usaPad = false; if (ev.button === 0) this.aprietaMano(0); else if (ev.button === 2) this.aprietaMano(1); else if (ev.button === 1) this.mas('patada'); });
-    addEventListener('mouseup', (ev) => { if (ev.button === 0) this.sueltaMano(0); else if (ev.button === 2) this.sueltaMano(1); });
+    addEventListener('mousedown', (ev) => { if (!this.activo || !this.trabado) return; ev.preventDefault(); this.usaPad = false; if (ev.button === 0) this.aprietaMano(0, ev.timeStamp); else if (ev.button === 2) this.aprietaMano(1, ev.timeStamp); else if (ev.button === 1) this.mas('patada'); });
+    addEventListener('mouseup', (ev) => { if (ev.button === 0) this.sueltaMano(0, ev.timeStamp); else if (ev.button === 2) this.sueltaMano(1, ev.timeStamp); });
     addEventListener('mousemove', (ev) => { if (!this.activo || !this.trabado) return; const s = 0.0023 * this.aj.sens, lim = 180; this.gira(-tope(ev.movementX, -lim, lim) * s, -tope(ev.movementY, -lim, lim) * s * (this.aj.invertir ? -1 : 1)); });
     document.addEventListener('pointerlockchange', () => { const antes = this.trabado; this.trabado = document.pointerLockElement === lienzo; if (antes && !this.trabado) { this.suelta(); this.alSoltar?.(); } });
   }
@@ -48,8 +48,9 @@ export class Control {
     else if (c in MANOS) this.aprietaMano(MANOS[c]);
     this.alTocar?.(c);
   }
-  aprietaMano(l) { if (this.mano[l] != null) return; this.mano[l] = performance.now(); this.pego = l === 1 && this.conArma; if (this.pego) this.mas('nR'); }
-  sueltaMano(l) { const t = this.mano[l]; if (t == null) return; this.mano[l] = null; if (!this.activo || (performance.now() - t) / 1000 > TOQUE) return; if (l === 1 && this.pego) return; this.mas(l ? 'nR' : 'nL'); }
+  // con la hora en que se hizo el clic, no en la que se lo atiende: si la compu viene lenta, un toque corto sigue siendo una piña
+  aprietaMano(l, hora) { if (this.mano[l] != null) return; this.mano[l] = hora || performance.now(); this.pego = l === 1 && this.conArma; if (this.pego) this.mas('nR'); }
+  sueltaMano(l, hora) { const t = this.mano[l]; if (t == null) return; this.mano[l] = null; if (!this.activo || this.colgado || ((hora || performance.now()) - t) / 1000 > TOQUE) return; if (l === 1 && this.pego) return; this.mas(l ? 'nR' : 'nL'); }
   suelta() { this.t = {}; this.mano = [null, null]; }
   joystick(dt) {
     const p = [...(navigator.getGamepads?.() || [])].find((x) => x && x.connected && x.mapping === 'standard'); if (!p) return null;
@@ -71,8 +72,8 @@ export class Control {
     e.flojo = si && !!(t.KeyX || p?.x2);
     e.agachado = si && !!(t.ShiftLeft || t.ShiftRight || (t.ControlLeft && this.completa) || p?.c);
     e.yaw = this.yaw; e.pitch = this.pitch + 0.14;
-    // recién agarra cuando ya no puede ser un golpe
-    const a = performance.now(), man = (k) => si && this.mano[k] != null && a - this.mano[k] > TOQUE * 1000 * 0.8;
+    // recién agarra cuando ya no puede ser un golpe. Colgado no se pega, y saltando con los dos clics tampoco: ahí la mano agarra en el acto
+    const a = performance.now(), ya = this.colgado || (this.enAire && this.mano[0] != null && this.mano[1] != null), man = (k) => si && this.mano[k] != null && (ya || a - this.mano[k] > TOQUE * 1000 * 0.8);
     e.L = man(0); e.R = man(1); return e;
   }
 }
