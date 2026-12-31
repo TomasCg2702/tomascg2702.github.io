@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Mundo } from './mundo.js';
 import { Muneco } from './muneco.js';
+import { Efectos } from './efectos.js';
 import { MAPAS } from '../sim/mapas.js';
 import { ALTO } from '../sim/gladiador.js';
 import { FL } from '../foto.js';
@@ -15,19 +16,20 @@ export class Escena {
     this.ajusta(); addEventListener('resize', () => this.ajusta());
   }
   ajusta() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio, [0.75, 1, 1.5][this.calidad])); this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  cambiaCalidad(c) { this.calidad = c; this.r.shadowMap.enabled = c > 0; this.ajusta(); }
   arma(mapaId, gente) {
-    this.limpia(); this.s = new THREE.Scene(); this.mapa = MAPAS[mapaId]; this.mundo = new Mundo(this.s, this.mapa, this.r, this.calidad); this.gente = gente; this.m = gente.map((g, i) => new Muneco(this.s, i, g.color)); this.mundo.templa(this.s); this.primera = true;
+    this.limpia(); this.s = new THREE.Scene(); this.mapa = MAPAS[mapaId]; this.mundo = new Mundo(this.s, this.mapa, this.r, this.calidad); this.gente = gente; this.ef = new Efectos(this.s, this.calidad); this.m = gente.map((g, i) => new Muneco(this.s, i, g.color)); this.mundo.templa(this.s); this.primera = true; this.fUlt = null;
   }
   limpia() { if (!this.s) return; this.m.forEach((m) => m.quita()); this.mundo.quita(); this.s = null; }
   // yo: índice del que sigue la cámara; mira: {yaw, pitch}
   dibuja(f, dt, yo, mira) {
     if (!this.s) return; this.t += dt;
     f.g.forEach((g, i) => { this.m[i].enSuelo = !(g.fl & (FL.cargado | FL.trepa)); this.m[i].pone(g, dt); });
-    this.mundo.pone(f, dt, this.m); this.camara(f, dt, yo, mira); this.r.render(this.s, this.cam);
+    this.mundo.pone(f, dt, this.m); this.camara(f, dt, yo, mira); this.ef.paso(dt, this.r.domElement.height * 0.9, f, this.m); this.r.render(this.s, this.cam);
   }
   camara(f, dt, yo, mira) {
     const c = this.cam;
-    if (mira.fija) { c.position.copy(mira.p); c.lookAt(mira.q); return; }
+    if (mira.fija) { c.position.copy(mira.p); c.lookAt(mira.q.x, mira.q.y, mira.q.z); return; }
     const g = f.g[yo] || f.g[0], flojo = g.fl & (FL.ko | FL.flojo), alto = flojo ? 0.55 : 0.78;
     _q.set(g.x, Math.max(g.y, (this.mapa.muere || -4)) + alto, g.z);
     if (this.primera || this.foco.distanceTo(_q) > 9) { this.foco.copy(_q); this.primera = false; } else { const k = 1 - Math.exp(-dt * 13), ky = 1 - Math.exp(-dt * 8); this.foco.x += (_q.x - this.foco.x) * k; this.foco.z += (_q.z - this.foco.z) * k; this.foco.y += (_q.y - this.foco.y) * ky; }

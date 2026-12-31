@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escalada del Caos</title>
+<meta name="description" content="Gladiadores torpes, una torre y una corona. Trepá, pegá, levantá a tus amigos y tiralos al vacío.">
+<link rel="stylesheet" href="css/juego.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="escena"></div>
+<div id="nombres"></div>
+<div id="hud" hidden>
+  <div id="marcador"></div>
+  <div id="objetivo"></div>
+  <div id="noticias"></div>
+  <div id="flecha"><i></i><b></b></div>
+  <div id="grande"></div>
+  <div id="pista"></div>
+  <div id="yo"><div class="barra vida"><i></i><span>Vida</span></div><div class="barra agarre"><i></i><span>Agarre</span></div><div id="arma"></div></div>
+  <div id="mira"></div>
+  <div id="red"></div>
+  <ol id="pasos" hidden></ol>
+</div>
+<main id="menu"></main>
+<div id="aviso" role="status"></div>
+<div id="carga"><h1>Escalada del Caos</h1><div class="hilo"><i></i></div><p>Abriendo las puertas del coliseo…</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

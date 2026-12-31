@@ -1,6 +1,6 @@
 // La partida: reglas, cosas, trampas y puntaje. No sabe nada de gráficos ni de red: corre igual en el navegador y en las pruebas.
 import { V, Q, add, sub, mul, mad, len, lenH, dist, distH, norm, clamp, lerp, fwdOf, qrot, qy, qx, qmul, rng } from './math.js';
-import { Gladiador, G, ALTO, B, grupo, P, N_PARTES } from './gladiador.js';
+import { Gladiador, G, ALTO, B, grupo, P, N_PARTES, RAYO_MUNDO } from './gladiador.js';
 import { MAPAS, ARMAS, TIPOS_ARMA, COSAS } from './mapas.js';
 import { piensa } from './bots.js';
 
@@ -458,6 +458,8 @@ export class Juego {
       }
     }
   }
+  // altura del piso debajo de un punto, o null si no hay
+  sueloEn(x, z, y) { const h = this.w.castRay(new this.R.Ray(V(x, y, z), V(0, -1, 0)), 3, true, undefined, RAYO_MUNDO); return h ? y - (h.timeOfImpact ?? h.toi) : null; }
   destruye() { this.w.free(); }
 }
 void lerp; void P; void N_PARTES;
