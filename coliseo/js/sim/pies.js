@@ -3,7 +3,7 @@
 import { V, mad, sub, dot, clamp, lerp, smooth, lenH, fwdOf, norm, clampLen, add, mul } from './math.js';
 import { ALTO, RAYO_MUNDO } from './gladiador.js';
 
-export const VEL = 4.7;                 // m/s corriendo
+export const VEL = 4.7, CORRE = 0.45;   // m/s al trote, y cuánto más rápido va corriendo a fondo
 const LEJOS = 0.86, CAIDA = 0.8, RIGIDO = 30, FRENO = 5.4, TAU = Math.PI * 2; // hasta dónde llega una pierna, inclinación que te tira, resorte y freno del bamboleo
 
 export const nuevosPies = (pos, yaw) => {
@@ -56,7 +56,8 @@ export function camina(g, dt, f, vq, ac) {
   // el compás: qué parte del ciclo apoya cada pie, y cuánto se estira la zancada
   const sp = lenH(v), k = clamp(sp / VEL, 0, 1), an = sp > (q.anda ? 0.45 : 0.6), dir = an ? norm(V(v.x, 0, v.z)) : fw, ancho = g.in.agachado ? 0.24 : lerp(0.15, 0.1, k);
   const ad = dot(dir, fw), rec = 0.5 + 0.5 * ad; // de costado o para atrás, pasos más cortos y sin levantar talones
-  const T = lerp(0.94, 0.62, k) * lerp(0.72, 1, rec), apoya = lerp(0.62, 0.42, k), delante = sp * T * apoya * lerp(0.5, 0.4, k);
+  const r = clamp((sp / VEL - 1.02) / CORRE, 0, 1); // a fondo: apoya menos, pisa más seguido y vuela entre paso y paso
+  const T = lerp(0.94, 0.62, k) * lerp(0.72, 1, rec) * lerp(1, 0.84, r), apoya = lerp(0.62, 0.42, k) * lerp(1, 0.78, r), delante = sp * T * apoya * lerp(0.5, 0.4, k);
   const centro = (l) => { const s = l ? -ancho : ancho; return V(p.x + iz.x * s, 0, p.z + iz.z * s); }, atras = (l) => { const c = centro(l); return -((q.p[l].x - c.x) * dir.x + (q.p[l].z - c.z) * dir.z); };
   if (an && !q.anda) { const d = atras(0) - atras(1), l = Math.abs(d) < 0.03 ? 1 - q.ult : d > 0 ? 0 : 1; q.fase = (apoya + 1 - l * 0.5) % 1; } // arranca con el que quedó atrás
   q.anda = an; if (an) q.fase = (q.fase + dt / T) % 1;

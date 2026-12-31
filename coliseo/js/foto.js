@@ -3,7 +3,7 @@ import { TIPOS_ARMA, TIPOS_COSA } from './sim/mapas.js';
 import { N_PARTES } from './sim/gladiador.js';
 
 const FASES = ['cuenta', 'juego', 'finRonda', 'fin'];
-export const FL = { eliminado: 1, ko: 2, flojo: 4, corona: 8, agarraI: 16, agarraD: 32, trepa: 64, cargado: 128, carga: 256, seguro: 512, bot: 1024, cima: 2048, muro: 4096, tocaI: 8192, tocaD: 16384 };
+export const FL = { eliminado: 1, ko: 2, flojo: 4, corona: 8, agarraI: 16, agarraD: 32, trepa: 64, cargado: 128, carga: 256, seguro: 512, bot: 1024, cima: 2048, muro: 4096, tocaI: 8192, tocaD: 16384, corre: 32768 };
 // trepando: qué mano va ahora. La que está suelta o, si ya hizo fuerza, la que quedó más abajo
 const vaMano = (g) => { if (!g.trepa || g.sube) return 0; const [i, d] = g.manos, l = i.en && d.en ? g.trepa.toca : i.en ? 1 : d.en ? 0 : -1; return l === 0 ? 8192 : l === 1 ? 16384 : 0; };
 // el segundo grupo: qué hacen los pies y en qué estado viene
@@ -20,7 +20,7 @@ export function saca(j) {
     const [i, d] = g.manos;
     f.g.push({
       x: p.x, y: p.y, z: p.z, q, vida: g.vida, agarre: g.agarre, puntos: g.puntos, rondas: g.rondas, arma: g.arma ? TIPOS_ARMA.indexOf(g.arma.arma) : -1, usos: g.arma ? g.arma.usos : 0,
-      fl: (g.eliminado ? 1 : 0) | (g.ko ? 2 : 0) | (g.flojoT > 0 ? 4 : 0) | (g.corona ? 8 : 0) | (i.en ? 16 : 0) | (d.en ? 32 : 0) | (i.en?.n || d.en?.n ? 4096 : 0) | vaMano(g) | (g.trepa || g.sube ? 64 : 0) | (g.cargadoPor ? 128 : 0) | (g.carga ? 256 : 0) | (g.seguroT > 0.2 ? 512 : 0) | (g.bot ? 1024 : 0) | (g.corona && j.mapa.niveles && j.enCima(g) ? 2048 : 0),
+      fl: (g.eliminado ? 1 : 0) | (g.ko ? 2 : 0) | (g.flojoT > 0 ? 4 : 0) | (g.corona ? 8 : 0) | (i.en ? 16 : 0) | (d.en ? 32 : 0) | (i.en?.n || d.en?.n ? 4096 : 0) | vaMano(g) | (g.trepa || g.sube ? 64 : 0) | (g.cargadoPor ? 128 : 0) | (g.carga ? 256 : 0) | (g.seguroT > 0.2 ? 512 : 0) | (g.bot ? 1024 : 0) | (g.corona && j.mapa.niveles && j.enCima(g) ? 2048 : 0) | (g.corre > 0.5 && !g.trepa && !g.sube && g.activo ? 32768 : 0),
       bl: g.bal.l, bf: g.bal.f, favor: g.favor,
       pf: (g.pie.aire[0] ? 1 : 0) | (g.pie.aire[1] ? 2 : 0) | (g.trepa?.soga ? 4 : 0) | (g.muerto ? 8 : 0) | (g.activo && !g.enPiso ? 16 : 0) | (g.furiaT > 0 ? 32 : 0) | (g.borracho > 0 ? 64 : 0) | (g.arde > 0 ? 128 : 0),
       escape: g.cargadoPor ? g.escape : g.ko ? Math.max(0, 1 - g.koT / 5) : 0,

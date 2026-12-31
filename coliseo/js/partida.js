@@ -11,7 +11,7 @@ import { Directo } from './red/directo.js';
 import { Latido } from './red/latido.js';
 import { aBase64, deBase64, nuevoId } from './red/codigos.js';
 
-export const VERSION = 5, LUGARES = 6;
+export const VERSION = 6, LUGARES = 6;
 export const COLORES = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24], EQUIPOS = [0xd8342c, 0x2f6fe0];
 const BOTS = ['Brutus', 'Maximus', 'Cátulo', 'Flavio', 'Nerón', 'Gluteus', 'Craso', 'Tiberio', 'Panzus', 'Espartaco', 'Domicio', 'Rufo'];
 const SIN_SENAL = 2600, PASO = 1 / 60;
@@ -22,7 +22,7 @@ const nombre = (s) => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, 1
 export const cfgSana = (c = {}) => { const mapa = MAPAS[c.mapa] || c.mapa === 'azar' ? c.mapa : 'torneo', n = (x, a, b, d) => (Number.isFinite(+x) ? Math.max(a, Math.min(b, Math.round(+x))) : d); return { mapa, total: n(c.total, 2, LUGARES, 4), nivel: n(c.nivel, 0, 2, 1), equipos: !!c.equipos, corto: !!c.corto }; };
 
 // ---- teclas: 16 bytes. Para dónde camina va en dos bytes. Los golpes van como contadores, así que perder un paquete no pierde nada
-const TECLAS = ['L', 'R', 'agachado', 'flojo'], TOQUES = ['nL', 'nR', 'salto', 'patada', 'planchazo', 'usar'];
+const TECLAS = ['L', 'R', 'agachado', 'flojo', 'corre'], TOQUES = ['nL', 'nR', 'salto', 'patada', 'planchazo', 'usar'];
 function empacaEntrada(e, n) { const b = new ArrayBuffer(16), v = new DataView(b); v.setUint8(0, 2); v.setUint16(1, n); v.setInt16(3, Math.round(Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw)) * 10000)); v.setInt16(5, Math.round(e.pitch * 10000)); v.setUint8(7, TECLAS.reduce((n, k, i) => n | (e[k] ? 1 << i : 0), 0)); TOQUES.forEach((k, i) => v.setUint8(8 + i, e[k])); v.setInt8(14, Math.round(e.mx * 127)); v.setInt8(15, Math.round(e.mz * 127)); return b; }
 function abreEntrada(b, e) { const v = new DataView(b), f = v.getUint8(7); e.yaw = v.getInt16(3) / 10000; e.pitch = v.getInt16(5) / 10000; TECLAS.forEach((k, i) => { e[k] = !!(f & (1 << i)); }); TOQUES.forEach((k, i) => { e[k] = v.getUint8(8 + i); }); e.mx = v.getInt8(14) / 127; e.mz = v.getInt8(15) / 127; return e; }
 

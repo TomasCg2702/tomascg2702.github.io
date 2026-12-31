@@ -35,7 +35,7 @@ function fijando(f, dt) {
   if (rival >= 0 && Math.hypot(f.g[rival].x - g.x, f.g[rival].z - g.z) > 0.5) ctl.sigueA(hacia(f.g[rival]), dt);
 }
 // cada pie que se apoya se escucha y levanta arena
-function pisadas(f) { f.g.forEach((g, i) => { const a = pisaba[i] || 0, b = g.fl & (FL.eliminado | FL.trepa | FL.cargado | FL.flojo | FL.ko) ? 0 : g.pf & 3; pisaba[i] = b; if (!(a & ~b) || g.fl & (FL.trepa | FL.cargado | FL.flojo)) return; const p = { x: g.x, y: g.y - 0.95, z: g.z }; son.pisada(p, i === P.yo, Math.hypot(g.bl, g.bf) > 0.25); E.ef.polvo(p, 2, 0.45); }); }
+function pisadas(f) { f.g.forEach((g, i) => { const a = pisaba[i] || 0, b = g.fl & (FL.eliminado | FL.trepa | FL.cargado | FL.flojo | FL.ko) ? 0 : g.pf & 3; pisaba[i] = b; if (!(a & ~b) || g.fl & (FL.trepa | FL.cargado | FL.flojo)) return; const p = { x: g.x, y: g.y - 0.95, z: g.z }; son.pisada(p, i === P.yo, Math.hypot(g.bl, g.bf) > 0.25); E.ef.polvo(p, g.fl & FL.corre ? 6 : 2, g.fl & FL.corre ? 0.9 : 0.45); }); }
 let porMirar = false; // el invitado todavía no recibió la primera foto
 function nuevaSolo(entrena) { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg: entrena ? { mapa: 'torre', total: 2, nivel: 0 } : cfg }); P.alEmpezar = arranca; P.empieza(entrena); }
 const seguir = () => { if (P?.soyAnfitrion && P.torneo?.gano && menu.cual === 'tabla') P.sigue(); };
@@ -97,7 +97,7 @@ function mide(dt) { cuadros++; if (dt > 0.034) lentos++; if (cuadros > 300) { if
 try {
   const barra = $('#carga i'); if (!document.createElement('canvas').getContext('webgl2')) throw new Error('sin webgl'); await Promise.all([R.init(), carga((x) => { barra.style.width = Math.round(x * 100) + '%'; })]);
   E = new Escena($('#escena'), aj.calidad); son = new Sonido(aj); ctl = new Control(E.r.domElement, aj); menu = new Menu(hace); hud = new Hud(); menu.alClic = () => son.toca('boton', { v: 0.5, eco: 0 });
-  ctl.alCtrl = () => avisa('Agachate con Shift: Ctrl + W te cierra la pestaña');
+  ctl.alCtrl = () => avisa('Agachate con Z: Ctrl + W te cierra la pestaña');
   // si igual se escapa una combinación que cierra la pestaña, el navegador pregunta antes
   addEventListener('beforeunload', (e) => { if (enJuego && !fin) { e.preventDefault(); e.returnValue = ''; } });
   ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && menu.cual === 'tabla') { e.preventDefault(); seguir(); } if (e.code === 'KeyH' && enJuego && !e.repeat) { aj.chuleta = !aj.chuleta; guarda('ajustes', aj); hud.chuleta(aj.chuleta); } });

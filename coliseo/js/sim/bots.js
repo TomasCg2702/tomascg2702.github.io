@@ -26,6 +26,18 @@ export function alterna(g, dt, ritmo = 0.12) {
   if (!sube || !(tr.toca >= 0) || (q.esp -= dt) > 0) return; q.l = tr.toca; q.t = 0.07; e[K[q.l]] = false;
 }
 
+// correr: solo derecho, con piso firme y nada raro adelante. El torpe tarda en animarse
+export function apura(j, g, dt) {
+  const e = g.in, b = g.bm, n = clamp(g.nivel | 0, 0, 2); if (!b) return; const m = Math.hypot(e.mx, e.mz), a = Math.atan2(e.mx, e.mz);
+  if (m < 0.85 || e.agachado || g.trepa || g.sube || g.carga || g.borracho > 0 || j.sismo?.est || j.mapa.modo === 'lianas' || j.fase !== 'juego') { b.tR = 0; e.corre = false; return; }
+  if (!g.enPiso) return; // en el aire, como venía
+  if (Math.abs(angDiff(b.aR ?? a, a)) > 0.45) b.tR = 0; b.aR = a; b.tR = (b.tR || 0) + dt; if (b.tR < [0.9, 0.4, 0.2][n]) { e.corre = false; return; }
+  if ((b.tL = (b.tL || 0) - dt) > 0) return; b.tL = 0.1; const p = g.pos(0), pie = p.y - ALTO, x = e.mx / m, z = e.mz / m, B = j.mapa.barra, r = b.modo === 'pelear' && b.rival;
+  e.corre = !(r && distH(r.pos(0), p) < 2) && !(B && Math.hypot(p.x - B.p.x, p.z - B.p.z) < B.r1 + 1.2)
+    && [0.8, 1.6, 2.5].every((s) => { const y = j.sueloEn(p.x + x * s, p.z + z * s, pie + 0.7); return y != null && Math.abs(y - pie) < 0.35; })
+    && ![...j.pinchos, ...j.charcos].some((t) => { const dx = t.p.x - p.x, dz = t.p.z - p.z, l = dx * x + dz * z; return Math.abs(t.p.y - pie) < 0.7 && l > -0.3 && l < 3 && Math.abs(dx * z - dz * x) < (t.r || 0.6) + 0.5; });
+}
+
 function grafo(m) {
   if (m.grafo) return m.grafo;
   const n = m.ruta.nodos, k = Object.keys(n), g = { k, p: {}, v: {} };

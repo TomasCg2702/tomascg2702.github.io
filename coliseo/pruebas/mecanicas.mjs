@@ -35,8 +35,8 @@ const toca = (g, k) => { g.in[k] = (g.in[k] + 1) & 255; };
   let top = 0; toca(g, 'salto'); j.corre(1, () => { top = Math.max(top, g.pos(0).y - ALTO); }); ok('salta más de 1 m', top > 1 && top < 1.6, top.toFixed(2)); ok('vuelve a pararse', g.enPiso && g.activo);
 }
 { // llevarse por delante cosas sueltas y rivales no te hace volar
-  for (const que of ['barril', 'cajon', 'anfora', 'brasero', 'rival']) { const j = arma('torre', 2, [[-6, 0, 12], que === 'rival' ? [-3.5, 0, 12] : [0, 0, -12]]), g = j.g[0]; for (const c of [...j.cosas]) { const t = c.b?.translation(); if (t && Math.abs(t.z - 12) < 2 && c.arma == null) c.b.setTranslation({ x: 0, y: 0.6, z: -11 }, true); } if (que !== 'rival') j.creaCosa(que, V(-3.5, 0.45, 12)); j.corre(0.5); pie(g).mx = 1; let top = 0, vy = 0; j.corre(1.6, () => { top = Math.max(top, g.pos(0).y - ALTO); vy = Math.max(vy, g.vel().y); });
-    ok('correr contra ' + que + ' no te catapulta', top < 0.45 && vy < 3, 'subió ' + top.toFixed(2) + ', ' + vy.toFixed(1) + ' m/s'); }
+  for (const fondo of [false, true]) for (const que of ['barril', 'cajon', 'anfora', 'brasero', 'rival']) { const j = arma('torre', 2, [[-6, 0, 12], que === 'rival' ? [-3.5, 0, 12] : [0, 0, -12]]), g = j.g[0]; for (const c of [...j.cosas]) { const t = c.b?.translation(); if (t && Math.abs(t.z - 12) < 2 && c.arma == null) c.b.setTranslation({ x: 0, y: 0.6, z: -11 }, true); } if (que !== 'rival') j.creaCosa(que, V(-3.5, 0.45, 12)); j.corre(0.5); pie(g).mx = 1; g.in.corre = fondo; let top = 0, vy = 0; j.corre(1.6, () => { top = Math.max(top, g.pos(0).y - ALTO); vy = Math.max(vy, g.vel().y); });
+    ok((fondo ? 'a fondo' : 'al trote') + ' contra ' + que + ' no te catapulta', top < 0.45 && vy < 3, 'subió ' + top.toFixed(2) + ', ' + vy.toFixed(1) + ' m/s'); }
 }
 { // subir la escalera caminando
   const j = arma('torre', 1, [[1.1, 0, 10, Math.PI]]); const g = j.g[0]; pie(g).mz = -1; j.corre(2.2); ok('sube la escalera sin saltar', g.pies().y > 1.05, g.pies().y.toFixed(2));
@@ -120,6 +120,14 @@ const mano = (j, g, l, s = 0.42) => { const K = l ? 'R' : 'L'; g.in[K] = false; 
 }
 { // trepando, con la mano libre se puede agarrar al que está al lado
   const j = arma('muralla', 2, [[0.6, 0, 2.1, Math.PI], [0.75, 0, 1.95, Math.PI]], { solo: true }), [g, o] = j.g; j.pinchos.length = 0; j.tTonel = 99; g.fijo = o.fijo = true; for (const q of [g, o]) { q.in.pitch = 0.3; pie(q).mz = -1; q.in.L = q.in.R = true; } j.corre(0.1); g.reinicia(V(0.6, 0, 2.1), Math.PI); g.in.yaw = Math.PI; g.in.L = g.in.R = false; j.corre(0.1); toca(g, 'salto'); j.corre(0.15); g.in.L = true; j.corre(0.4); const tr = !!g.trepa; const m = g.manos[1]; g.in.R = true; m.en = { g: o, k: 1, local: V(), t: 0 }; o.sujetan++; j.corre(0.6); ok('trepando y agarrado de un rival no se rompe nada', tr && Number.isFinite(g.pos(0).y));
+}
+{ // correr
+  const lanza = (f, n = 1) => { const j = arma('torre', n, [[-7.5, 0, 11.5, Math.PI / 2], [0, 0, 5, 0]].slice(0, n)), g = j.g[0]; j.cosas.slice().forEach((c) => j.borraCosa(c)); j.pinchos.length = 0; j.tronco.t = j.sismo.t = 999; g.in.yaw = Math.PI / 2; pie(g).mx = 1; f(j, g); return [j, g]; }, vel = (g) => Math.hypot(g.vel().x, g.vel().z);
+  let v0, v1, v2, x; { const [, g] = lanza((j) => j.corre(1.2)); v0 = vel(g); } { const [j, g] = lanza((j, g) => { g.in.corre = true; j.corre(1.2); }); v1 = vel(g); x = g.pos(0).x; g.in.corre = false; j.corre(0.6); v2 = vel(g); ok('no se cae corriendo', g.activo); }
+  ok('con Shift corre', v1 > v0 * 1.35 && v1 < v0 * 1.6, v0.toFixed(1) + ' y ' + v1.toFixed(1) + ' m/s'); ok('al soltar Shift vuelve al trote', Math.abs(v2 - v0) < 0.4, v2.toFixed(1));
+  { const j = arma('muralla', 1, [[0.6, 0, 3.5, Math.PI]]), g = j.g[0]; j.tTonel = 99; pie(g).mz = -1; g.in.corre = true; j.corre(2); ok('empujando una pared no cuenta como correr', g.corre === 0 && g.activo, g.corre.toFixed(2)); }
+  { const [, g] = lanza((j, g) => { g.in.corre = true; pie(g).bajo = true; j.corre(1.2); }); ok('agachado no corre', vel(g) < v0 * 0.65, vel(g).toFixed(1)); }
+  { const [, g] = lanza((j, g) => { j.creaCosa('barril', V(-6.7, 0.5, 11.5)); j.corre(0.3); pie(g).mx = 0; g.in.L = g.in.R = true; j.corre(1.2); pie(g).mx = 1; g.in.corre = true; j.corre(1.2); }); ok('cargando algo no corre', !!g.carga && vel(g) < v0, vel(g).toFixed(1)); }
 }
 { // corriendo y saltando, los dos clics recién al pasar por la soga: no la pasa de largo
   let n = 0, N = 0; for (const [d, tarde] of [[0.9, 10], [0.9, 13], [1.1, 14], [1.1, 17], [1.3, 17]]) { const j = arma('lianas', 1, [[0, 0, 0, 0]], { solo: true }), g = j.g[0], b = j.bald[0].d.c, s = j.sogas.map((o) => o.p).sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0], a = Math.atan2(s.x - b.x, s.z - b.z);

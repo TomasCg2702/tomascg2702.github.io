@@ -58,11 +58,12 @@ export class Control {
     if (b.some(Boolean) || p.axes.some((x) => Math.abs(x) > 0.3)) this.usaPad = true;
     if (this.activo) {
       this.gira(-z(p.axes[2] || 0) * 3 * dt * this.aj.sens, -z(p.axes[3] || 0) * 2 * dt * this.aj.sens * (this.aj.invertir ? -1 : 1));
-      if (ap(0)) this.mas('salto'); if (ap(1)) this.mas('planchazo'); if (ap(2)) this.mas('patada'); if (ap(3)) this.mas('usar'); if (ap(11)) this.tecla('Tab');
+      if (ap(0)) this.mas('salto'); if (ap(1)) this.mas('planchazo'); if (ap(2)) this.mas('patada'); if (ap(3)) this.mas('usar'); if (ap(11)) this.tecla('Tab'); if (ap(10)) this.padCorre = true;
       for (const [l, i] of [[0, 6], [1, 7]]) { if (ap(i)) this.aprietaMano(l); else if (!b[i] && A[i]) this.sueltaMano(l); } // gatillos: manos
       if (ap(9)) this.alPausar?.();
     }
-    this.pad = b; return { x: z(p.axes[0] || 0), y: z(p.axes[1] || 0), c: b[5] || b[13], x2: b[4] }; // RB: agacharse, LB: hacerse el muerto
+    const x = z(p.axes[0] || 0), y = z(p.axes[1] || 0); if (Math.hypot(x, y) < 0.3) this.padCorre = false; // apretando la palanca corre, hasta que la suelte
+    this.pad = b; return { x, y, c: b[5] || b[13], x2: b[4], corre: this.padCorre }; // RB: agacharse, LB: hacerse el muerto
   }
   lee(dt) {
     const e = this.e, t = this.t, pad = this.joystick(dt), p = pad && this.usaPad ? pad : null, si = this.activo;
@@ -70,7 +71,8 @@ export class Control {
     let ad = (t.KeyW ? 1 : 0) - (t.KeyS ? 1 : 0), de = (t.KeyD ? 1 : 0) - (t.KeyA ? 1 : 0); if (p) { ad -= p.y; de += p.x; } const l = Math.hypot(ad, de); if (l > 1) { ad /= l; de /= l; } if (!si) ad = de = 0;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw); e.mx = s * ad - c * de; e.mz = c * ad + s * de; // siempre según para dónde mira la cámara
     e.flojo = si && !!(t.KeyX || p?.x2);
-    e.agachado = si && !!(t.ShiftLeft || t.ShiftRight || (t.ControlLeft && this.completa) || p?.c);
+    e.agachado = si && !!(t.KeyZ || (t.ControlLeft && this.completa) || p?.c);
+    e.corre = si && !e.agachado && !!(t.ShiftLeft || t.ShiftRight || p?.corre);
     e.yaw = this.yaw; e.pitch = this.pitch + 0.14;
     // recién agarra cuando ya no puede ser un golpe. Colgado no se pega, y saltando con los dos clics tampoco: ahí la mano agarra en el acto
     const a = performance.now(), ya = this.colgado || (this.enAire && this.mano[0] != null && this.mano[1] != null), man = (k) => si && this.mano[k] != null && (ya || a - this.mano[k] > TOQUE * 1000 * 0.8);

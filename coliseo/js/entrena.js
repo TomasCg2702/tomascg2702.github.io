@@ -1,10 +1,10 @@
 // Entrenamiento: una mecánica por vez, y se tacha sola cuando te sale.
-import { PF } from './foto.js';
+import { FL, PF } from './foto.js';
 import { MAPAS } from './sim/mapas.js';
 import { ALTO } from './sim/gladiador.js';
 const N = MAPAS.torre.niveles, k = (t) => `<kbd>${t}</kbd>`;
 const PASOS = [
-  ['Caminá un poco', `${k('W')} ${k('A')} ${k('S')} ${k('D')}, y con el mouse mirás`, { cuadro: (s, f, g) => { if (s.x != null) s.d = (s.d || 0) + Math.min(0.5, Math.hypot(g.x - s.x, g.z - s.z)); s.x = g.x; s.z = g.z; return s.d > 7; } }],
+  ['Caminá y corré un poco', `${k('W')} ${k('A')} ${k('S')} ${k('D')}, y con el mouse mirás. Mantené ${k('Shift')} para correr`, { cuadro: (s, f, g, dt) => { if (s.x != null) s.d = (s.d || 0) + Math.min(0.5, Math.hypot(g.x - s.x, g.z - s.z)); s.x = g.x; s.z = g.z; s.c = (s.c || 0) + (g.fl & FL.corre ? dt : 0); return s.d > 7 && s.c > 0.6; } }],
   ['Levantá los brazos', 'Mantené <b>los dos clics</b> y mirá para arriba: los brazos te siguen', { cuadro: (s, f, g, dt, yo) => { s.t = (s.t || 0) + (yo && yo.L && yo.R && yo.pitch > 0.35 ? dt : 0); return s.t > 0.5; } }],
   ['Dale tres piñas al muñeco', 'Toques cortos de clic izquierdo y derecho, sin parar', { ev: (e, yo) => e.k === 'golpazo' && e.a === yo }],
   ['Patealo', k('C'), { ev: (e, yo) => e.k === 'patada' && e.a === yo }],

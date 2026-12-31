@@ -2,7 +2,7 @@
 // Con fuerza = 1 está parado y responde; con fuerza = 0 es un muñeco de trapo. Todo lo cómico sale de lo que pasa en el medio.
 import { V, Q, add, sub, mul, mad, dot, cross, len, lenH, dist, distH, norm, clampLen, clamp, lerp, smooth, fwdOf, angDiff, qmul, qinv, qrot, qx, qy, qz, limb, segDist } from './math.js';
 import { gustaGolpe } from './azotes.js';
-import { nuevosPies, nuevoBal, nuevoPen, juntaPies, desequilibra, hamaca, pendula, camina, altoCadera, inclinado, VEL } from './pies.js';
+import { nuevosPies, nuevoBal, nuevoPen, juntaPies, desequilibra, hamaca, pendula, camina, altoCadera, inclinado, VEL, CORRE } from './pies.js';
 import { buscaSoga, puntoSoga } from './sogas.js';
 import { escalar, agarraMundo, bordeCerca, dondeMano } from './trepada.js';
 
@@ -51,7 +51,7 @@ export const RAYO_MUNDO = grupo(0xffff, B.FIJO);
 export const RAYO_PISO = grupo(0xffff, B.FIJO | B.COSA);
 
 // mx/mz: para dónde caminar (en el mundo). yaw/pitch: para dónde mira, y ahí van los brazos. flojo: hacerse el muerto. Los demás son contadores de toques
-const NADA = { mx: 0, mz: 0, agachado: false, flojo: false, yaw: 0, pitch: 0, L: false, R: false, nL: 0, nR: 0, salto: 0, patada: 0, planchazo: 0, usar: 0 };
+const NADA = { mx: 0, mz: 0, agachado: false, corre: false, flojo: false, yaw: 0, pitch: 0, L: false, R: false, nL: 0, nR: 0, salto: 0, patada: 0, planchazo: 0, usar: 0 };
 export const entradaVacia = () => ({ ...NADA });
 
 export class Gladiador {
@@ -120,7 +120,7 @@ export class Gladiador {
   }
   ignora(bits) { if (this.sinChoque !== bits) { this.sinChoque = bits; this.grupos(this.modoFlojo, true); } }
 
-  reinicia(pos, yaw) {
+  reinicia(pos, yaw) { this.corre = 0;
     this.sueltaTodo && this.sueltaTodo();
     const q = qy(yaw);
     this.b.forEach((b, k) => {
@@ -128,7 +128,7 @@ export class Gladiador {
       b.setTranslation(p, true); b.setRotation(q, true); b.setLinvel(V(), true); b.setAngvel(V(), true);
     });
     Object.assign(this, {
-      yaw, vida: 100, fuerza: 1, flojoT: 0, koT: 0, ko: false, koN: 0, seguroT: 1, sinDaño: 0, aturdido: 0, agarre: 100,
+      yaw, vida: 100, fuerza: 1, corre: 0, flojoT: 0, koT: 0, ko: false, koN: 0, seguroT: 1, sinDaño: 0, aturdido: 0, agarre: 100,
       piso: null, enPiso: true, coyote: 0, saltoT: 0, caida: 0, fase: 0, pide: { salto: 0 }, golpe: null, combo: 0, comboT: 0, cola: null,
       frenoPatada: 0, frenoPlancha: 0, manos: [this.mano(0), this.mano(1)], trepa: null, carga: null, cargadoPor: null, sujetan: 0, escape: 0,
       lanzadoT: 0, lanzadoPor: -1, incl: V(), velAntes: V(), caidaV: 0, tambaleo: 0, tPiso: 0, tFuera: 0, fuego: 0, ultimoDe: -1, ultimoDeT: 0, quieto: 0, revive: 0, pisadoT: 0, patinoT: 0, barraT: 0, pinchoT: 0, favor: this.favor || 0,
@@ -348,7 +348,11 @@ export class Gladiador {
     let mx = e.mx, mz = e.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } if (!ruedo) mx = mz = 0;
     if (this.borracho > 0) { const a = Math.sin(j.t * 2.1 + this.i) * 0.55, c = Math.cos(a), n = Math.sin(a); [mx, mz] = [mx * c + mz * n, mz * c - mx * n]; }
     this.va = V(mx, 0, mz);
-    let vmax = VEL * (e.agachado ? 0.5 : 1) * (this.furiaT > 0 ? 1.12 : 1) * (this.apuro || 1);
+    // correr a fondo: toma envión de a poco, solo para adelante y con las manos libres. En el aire se guarda el que traía
+    const puede = e.corre && !e.agachado && ml > 0.5 && !this.carga && !this.golpe && !(this.sujetan > 0) && this.manos.every((m) => !m.en) && mx * Math.sin(this.yaw) + mz * Math.cos(this.yaw) > 0.4 * ml;
+    const sv = lenH(sub(v, this.piso ? this.piso.v : V())); // empujando una pared no se corre
+    this.corre = !puede || sv < VEL * 0.3 ? Math.max(0, this.corre - dt * 4) : pisa && sv > VEL * 0.6 ? Math.min(1, this.corre + dt * 2.8) : this.corre;
+    let vmax = VEL * (1 + CORRE * smooth(this.corre)) * (e.agachado ? 0.5 : 1) * (this.furiaT > 0 ? 1.12 : 1) * (this.apuro || 1);
     if (this.carga) vmax *= this.carga.g ? 0.72 : 0.85; if (this.manos.some((m) => m.en && m.en.g)) vmax *= 0.6; { const c = this.manos.find((m) => m.en && m.en.cosa)?.en.cosa; if (c?.b) vmax *= clamp(1.05 - c.b.mass() * 0.017, 0.55, 1); } if (this.sujetan > 0) vmax *= 0.5; if (this.corona) vmax *= 0.93;
     if (this.golpe && this.golpe.tipo === 'patada') vmax *= 0.25; if (this.golpe && this.golpe.tipo === 'arma') vmax *= 0.7;
     // el cuerpo mira para donde camina; con los brazos estirados, para donde mira la cámara; pegando, para donde pega
@@ -777,7 +781,7 @@ export class Gladiador {
     // qué pie va adelante: de ahí salen el giro de hombros y el vaivén de los brazos
     const pp = pie.p, cam = this.enPiso ? this.camina || 0 : 0, sw = clamp(((pp[0].x - pp[1].x) * fw.x + (pp[0].z - pp[1].z) * fw.z) * 1.05, -1, 1) * cam;
     // mareado: dibuja círculos
-    adelante += Math.sin(t * 4.1 + this.i) * 0.13 * this.tambaleo + this.bal.f * 0.95 + 0.13 * cam * cam; costado += Math.cos(t * 3.4 + this.i) * 0.13 * this.tambaleo - this.bal.l * 0.95 - pie.vaiven * 0.05 * cam;
+    adelante += Math.sin(t * 4.1 + this.i) * 0.13 * this.tambaleo + this.bal.f * 0.95 + 0.13 * cam * cam; costado += Math.cos(t * 3.4 + this.i) * 0.13 * this.tambaleo - this.bal.l * 0.95 - pie.vaiven * 0.05 * cam; adelante += 0.16 * this.corre * cam;
     let giro = sw * -0.16, kTorso = 0.3;
     const enc = e.agachado ? 1 : this.dobla || 0; // qué tan encogido está
     if (!tr) adelante += 0.55 * enc + 0.35 * (this.dobla || 0) + 0.3 * smooth(this.hunde);
@@ -902,7 +906,7 @@ export class Gladiador {
     const inc = inclinado(this);
     if (!aire && inc > 0.45) { const w = t * 9.5 + l * 2.4, k = Math.min(1, (inc - 0.45) * 4); this.alcanza(l, add(hom, add(mul(de, s * (0.42 + 0.1 * k)), add(V(0, 0.12 + Math.sin(w) * 0.32 * k, 0), mul(fw, Math.cos(w) * 0.32 * k)))), 0.26 * f, arriba); return; }
     // sueltos: cuelgan, acompañan el paso y llegan tarde a todo. En el aire flotan un poco
-    const pen = this.pen, flota = aire ? clamp(0.25 - this.vel().y * 0.11, 0.1, 1.1) : 0, bal = -sw * (l ? -1 : 1) * 0.75, sep = 0.17 + 0.05 * cam + flota * 0.8 + inc * 0.9 + this.tambaleo * 0.4;
+    const pen = this.pen, flota = aire ? clamp(0.25 - this.vel().y * 0.11, 0.1, 1.1) : 0, bal = -sw * (l ? -1 : 1) * (0.75 + 0.45 * this.corre), sep = 0.17 + 0.05 * cam + flota * 0.8 + inc * 0.9 + this.tambaleo * 0.4;
     const d = norm(add(V(pen.x * 0.8, -1 + flota * 0.55, pen.z * 0.8), add(mul(de, s * sep), mul(fw, bal - 0.03)))), q = limb(d, add(fw, mul(dentro, 0.3)));
     this.miembro(l ? 5 : 3, q, qmul(q, qx(-0.3 - 0.75 * cam - Math.max(0, bal) * 0.5 - flota * 0.2)), 0.16 * f, 11);
   }
