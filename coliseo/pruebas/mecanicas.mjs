@@ -103,7 +103,7 @@ for (const ko of [true, false]) { // levantar y tirar
 }
 { // andar: los pies van solos y no patinan
   const j = arma('torre', 1, [[-9, 0, 12.4, 0]]); const g = j.g[0]; j.tronco.t = j.sismo.t = 99; pie(g).mx = 1; let pasos = 0, a = 0, resbala = 0, p = null; j.corre(2.4, (t) => { const b = (g.pie.aire[0] ? 1 : 0) | (g.pie.aire[1] ? 2 : 0); if (a & ~b) pasos++; a = b; if (t > 0.8 && !g.pie.aire[0]) { if (p) resbala = Math.max(resbala, Math.abs(g.pie.p[0].x - p)); p = g.pie.p[0].x; } else p = null; });
-  ok('camina alternando los pies', pasos > 8 && pasos < 20, pasos + ' pasos'); ok('el pie apoyado queda clavado', resbala < 0.06, resbala.toFixed(3)); ok('corre derecho', Math.abs(g.pos(0).z - 12.4) < 0.4 && g.activo, (g.pos(0).z - 12.4).toFixed(2)); ok('el cuerpo mira para donde camina', Math.abs(angDiff(g.yaw, Math.PI / 2)) < 0.1);
+  ok('camina alternando los pies', pasos > 5 && pasos < 11, pasos + ' pasos'); ok('el pie apoyado queda clavado', resbala < 0.06, resbala.toFixed(3)); ok('corre derecho', Math.abs(g.pos(0).z - 12.4) < 0.4 && g.activo, (g.pos(0).z - 12.4).toFixed(2)); ok('el cuerpo mira para donde camina', Math.abs(angDiff(g.yaw, Math.PI / 2)) < 0.1);
   pie(g).mx = 0; j.corre(1.2); ok('parado junta los pies y se queda quieto', !g.pie.aire[0] && !g.pie.aire[1] && Math.hypot(g.bal.f, g.bal.l) < 0.05);
   g.in.flojo = true; j.corre(0.8); ok('hacerse el muerto', !g.activo && g.pos(1).y < 0.9, g.pos(1).y.toFixed(2)); g.in.flojo = false; j.corre(1.2); ok('y volver a pararse sin quedar invencible', g.activo && g.pos(2).y > 1.4 && g.seguroT <= 0);
 }
@@ -111,7 +111,7 @@ for (const ko of [true, false]) { // levantar y tirar
   const j = arma('torre', 1, [[10, 0, 11, 0]]); const g = j.g[0], e = g.in; e.L = e.R = true; e.pitch = 0.75; j.corre(0.7); const h = g.puño(0).y; e.pitch = -0.8; j.corre(0.7); ok('mirando arriba levanta los brazos y abajo los baja', h > g.pos(2).y + 0.1 && g.puño(0).y < g.pos(1).y - 0.2, h.toFixed(2) + ' / ' + g.puño(0).y.toFixed(2));
 }
 { // trepar estilo Human: solo con los brazos y la mirada, sin caminar
-  const j = arma('torre', 1, [[0.8, 1.2, 4.42, Math.PI]]); const g = j.g[0], e = g.in; j.pinchos.length = 0; e.L = e.R = true; e.pitch = 0.6; j.corre(0.35); toca(g, 'salto'); j.corre(0.8); const col = !!g.trepa && !g.enPiso; e.pitch = -0.75; j.corre(1.6); ok('se cuelga mirando arriba y sube mirando abajo', col && g.pies().y > 3, (col ? '' : 'no se colgó ') + g.pies().y.toFixed(2));
+  const j = arma('torre', 1, [[0.8, 1.2, 4.42, Math.PI]]); const g = j.g[0], e = g.in; j.pinchos.length = 0; e.L = e.R = true; e.pitch = 0.6; j.corre(0.35); toca(g, 'salto'); j.corre(0.8); const col = g.manos.every((m) => m.en?.borde); e.pitch = -0.75; j.corre(1.6); ok('se cuelga mirando arriba y sube mirando abajo', col && g.pies().y > 3, (col ? '' : 'no se colgó ') + g.pies().y.toFixed(2));
 }
 { // de costado por el borde
   const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]]); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto'); j.corre(1); g.fijo = true; const x = g.pos(0).x; pie(g).mx = 1; j.corre(1.8); ok('colgado se corre de costado', !!g.trepa && g.pos(0).x - x > 1.2, (g.pos(0).x - x).toFixed(2) + ' m'); pie(g).mx = -1; j.corre(1.8); ok('y vuelve', !!g.trepa && Math.abs(g.pos(0).x - x) < 0.8, (g.pos(0).x - x).toFixed(2) + ' m');

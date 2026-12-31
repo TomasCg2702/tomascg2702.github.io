@@ -31,10 +31,10 @@ export function enSoga(g, m, dt) {
   const j = g.juego, e = g.in, an = g.antes, S = j.sogas[m[0].en.soga]; for (const x of m) if (x.en.soga !== m[0].en.soga) { g.suelta(x, 0.2); return true; }
   const pa = g.pos(0), v = g.vel(), s = m.reduce((n, x) => n + x.en.s, 0) / m.length;
   if (!g.trepa?.soga) {
-    g.trepa = { soga: true, n: V(), off: clamp(dot(sub(pa, S.p), S.u) - s, 0.5, 1), t: 0, paso: 0 }; g.golpe = null;
+    g.trepa = { soga: true, k: m[0].en.soga, n: V(), tira: 0, f: 0, l: 0, off: clamp(dot(sub(pa, S.p), S.u) - s, 0.5, 1), t: 0, paso: 0 }; g.golpe = null;
     const L = s + g.trepa.off, vt = mad(v, S.u, -dot(v, S.u)); S.w = add(mul(S.w, 0.35), mul(vt, 0.9 / L)); // el envión que traía pasa a la soga
   }
-  const tr = g.trepa; tr.t += dt; for (const x of m) x.en.t += dt;
+  const tr = g.trepa; tr.t += dt; for (const x of m) { x.en.t += dt; const q = x.en.sv ?? x.en.s; x.en.sv = q + clamp(x.en.s - q, -4.2 * dt, 4.2 * dt); }
   g.agarre -= dt * (m.length === 1 ? 14 : 5) * (g.corona ? 1.2 : 1);
   if (g.agarre <= 0) { g.agarre = 12; g.sueltaManos(1.1); j.ev('resbala', pa, { b: g.i }); return false; }
   if (e.salto !== an.salto || e.planchazo !== an.planchazo) {

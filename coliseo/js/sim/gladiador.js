@@ -2,8 +2,9 @@
 // Con fuerza = 1 está parado y responde; con fuerza = 0 es un muñeco de trapo. Todo lo cómico sale de lo que pasa en el medio.
 import { V, Q, add, sub, mul, mad, dot, cross, len, lenH, dist, distH, norm, clampLen, clamp, lerp, smooth, fwdOf, angDiff, qmul, qinv, qrot, qx, qy, qz, limb, segDist } from './math.js';
 import { gustaGolpe } from './azotes.js';
-import { nuevosPies, nuevoBal, juntaPies, desequilibra, hamaca, camina, altoCadera, inclinado, VEL } from './pies.js';
-import { buscaSoga, enSoga, puntoSoga } from './sogas.js';
+import { nuevosPies, nuevoBal, nuevoPen, juntaPies, desequilibra, hamaca, pendula, camina, altoCadera, inclinado, VEL } from './pies.js';
+import { buscaSoga, puntoSoga } from './sogas.js';
+import { escalar, agarraMundo, bordeCerca, dondeMano } from './trepada.js';
 
 export const S = 1.12;                    // escala del modelo
 export const G = 17;                      // gravedad
@@ -35,6 +36,8 @@ const ARTIC = [
 // límites blandos cuando está flojo: [hijo, padre, giro central, ángulo máximo]
 const LIMITES = [[1, 0, qx(0.25), 0.7], [2, 1, qx(0), 0.75], [3, 1, qx(-0.9), 1.9], [5, 1, qx(-0.9), 1.9], [7, 0, qx(-0.75), 1.15], [9, 0, qx(-0.75), 1.15]];
 const CADERA = [sub(M(0.101, 0.866), REPOSO[0]), sub(M(-0.101, 0.866), REPOSO[0])];
+// articulaciones de cada miembro vistas desde su hueso de arriba: hombro o cadera, codo o rodilla
+const EJES = {}; for (const i of [3, 5, 7, 9]) EJES[i] = [ARTIC.find((x) => x[1] === i)[2], ARTIC.find((x) => x[1] === i + 1)[2]].map((p) => sub(p, REPOSO[i]));
 export const HOMBRO = [sub(M(0.175, 1.32), REPOSO[1]), sub(M(-0.175, 1.32), REPOSO[1])];
 export const PUÑO = [sub(M(0.175, 0.765), REPOSO[4]), sub(M(-0.175, 0.765), REPOSO[6])];
 export const EMPUÑE = { y: 0.6, z: 0.8 }; // hacia dónde apunta el arma en el puño: entre el antebrazo y los nudillos
@@ -130,7 +133,7 @@ export class Gladiador {
       frenoPatada: 0, frenoPlancha: 0, manos: [this.mano(0), this.mano(1)], trepa: null, carga: null, cargadoPor: null, sujetan: 0, escape: 0,
       lanzadoT: 0, lanzadoPor: -1, incl: V(), velAntes: V(), caidaV: 0, tambaleo: 0, tPiso: 0, tFuera: 0, fuego: 0, ultimoDe: -1, ultimoDeT: 0, quieto: 0, revive: 0, pisadoT: 0, patinoT: 0, barraT: 0, pinchoT: 0, favor: this.favor || 0,
     });
-    this.pie = nuevosPies(pos, yaw); this.bal = nuevoBal(); this.bal.fase = this.i * 1.7; this.va = V(); this.furiaT = 0; this.borracho = 0; this.arde = 0; this.muerto = false; this.giroV = 0; this.sismoT = 0;
+    this.pie = nuevosPies(pos, yaw); this.bal = nuevoBal(); this.pen = nuevoPen(); this.hunde = 0; this.sube = null; this.bal.fase = this.i * 1.7; this.va = V(); this.furiaT = 0; this.borracho = 0; this.arde = 0; this.muerto = false; this.giroV = 0; this.sismoT = 0;
     this.ignora(0); this.grupos(false, true);
     this.antes = { ...this.in };
   }
@@ -143,6 +146,7 @@ export class Gladiador {
   pies() { const p = this.b[0].translation(); return V(p.x, p.y - ALTO, p.z); }
   punto(k, local) { const b = this.b[k]; return add(b.translation(), qrot(b.rotation(), local)); }
   hombro(l) { return this.punto(P.PECHO, HOMBRO[l]); }
+  hombroMedio(manos) { return manos.length === 1 ? this.hombro(manos[0].lado) : mul(add(this.hombro(0), this.hombro(1)), 0.5); }
   puño(l) { return this.punto(l ? P.ABD : P.ABI, PUÑO[l]); }
   get activo() { return !this.eliminado && this.flojoT <= 0 && !this.ko && !this.cargadoPor; }
   get vivo() { return !this.eliminado; }
@@ -167,6 +171,17 @@ export class Gladiador {
     let t = V();
     if (s > 1e-5) { const a = 2 * Math.atan2(s, d.w); t = mul(V(d.x, d.y, d.z), Math.min(a * ritmo, 24) / s); }
     b.setAngvel(V(av.x + (t.x - av.x) * k, av.y + (t.y - av.y) * k, av.z + (t.z - av.z) * k), true);
+  }
+
+  // músculo de un brazo o una pierna: gira cada hueso alrededor de su articulación y arrastra lo que cuelga de él.
+  // Lo que el miembro gana de envión lo pierde el resto del cuerpo (se junta en `rebote` y se descuenta al final de la pose)
+  miembro(i, qa, qb, k, ritmo) {
+    const a = this.b[i], b = this.b[i + 1], [h, r1] = EJES[i], pa = a.translation(), pb = b.translation(), hom = add(pa, qrot(a.rotation(), h)), cod = add(pa, qrot(a.rotation(), r1)), dw = (c, q) => {
+      const r = c.rotation(), w = c.angvel(); let d = qmul(q, qinv(r)); if (d.w < 0) d = Q(-d.x, -d.y, -d.z, -d.w); const s = Math.hypot(d.x, d.y, d.z), m = s > 1e-5 ? Math.min(2 * Math.atan2(s, d.w) * ritmo, 24) / s : 0;
+      return V((d.x * m - w.x) * k, (d.y * m - w.y) * k, (d.z * m - w.z) * k); };
+    const wa = dw(a, qa), wb = dw(b, qb), va = cross(wa, sub(pa, hom)), vb = add(cross(wa, sub(cod, hom)), cross(wb, sub(pb, cod)));
+    a.setAngvel(add(a.angvel(), wa), true); a.setLinvel(add(a.linvel(), va), true); b.setAngvel(add(b.angvel(), wb), true); b.setLinvel(add(b.linvel(), vb), true);
+    this.rebote = add(this.rebote, add(mul(va, MASA[i]), mul(vb, MASA[i + 1])));
   }
 
   // ---- recibir daño
@@ -260,7 +275,7 @@ export class Gladiador {
       return;
     }
     if (this.fuerza > 0.25) this.grupos(false);
-    const bajo = (!!e.agachado || this.dobla > 0.15) && !this.trepa;
+    const bajo = !!this.sube || ((!!e.agachado || this.dobla > 0.15 || this.hunde > 0.2) && !this.trepa);
     if (bajo !== this.bajo) { this.bajo = bajo; this.guarda.setCollisionGroups(bajo ? 0 : grupo(this.bit, B.FIJO | B.COSA)); }
 
     this.manosYGolpes(dt, e, a);
@@ -268,10 +283,11 @@ export class Gladiador {
     if (e.usar !== a.usar) j.usar(this);
 
     const f = this.fuerza * (1 - 0.45 * this.tambaleo);
-    const colgado = this.escalar(dt);
+    this.hunde = Math.max(0, this.hunde - dt * 3.6);
+    const colgado = escalar(this, dt);
     if (!colgado) this.moverse(dt, f, e, apreto('salto'));
     this.revisaCaida(dt, false);
-    this.pose(dt, f, e);
+    pendula(this, dt); this.pose(dt, f, e);
     this.antes = { ...e };
   }
 
@@ -284,7 +300,7 @@ export class Gladiador {
     const mira = (filtro) => w.castShape(p, Q(), V(0, -1, 0), this.bola, 0, 1.6, true, undefined, RAYO_PISO, undefined, undefined, filtro);
     let h = mira((c) => c.parent()?.handle !== mia);
     // caminando, un barril suelto no es un escalón: se lo lleva por delante. Para pararse arriba hay que saltarle encima
-    if (h && this.enPiso && h.time_of_impact + 0.13 < ALTO - 0.3) { const c = h.collider.parent(); if (c?.isDynamic() && c.handle !== this.sobre) h = mira((c) => !c.parent()?.isDynamic()); }
+    if (h && this.enPiso && h.time_of_impact + 0.13 < ALTO - 0.1) { const c = h.collider.parent(); if (c?.isDynamic() && c.handle !== this.sobre) h = mira((c) => !c.parent()?.isDynamic()); }
     this.sobre = h?.collider.parent()?.handle ?? -1;
     if (h && h.time_of_impact >= 0) {
       const cuerpo = h.collider.parent();
@@ -299,12 +315,13 @@ export class Gladiador {
     const bajo = this.manos.reduce((x, m) => (m.busca && !m.en ? Math.min(x, m.busca.y) : x), 99);
     const doblar = this.carga ? 0 : clamp((this.pos(1).y - 0.55 - bajo) / 0.6, 0, 1);
     this.dobla = lerp(this.dobla || 0, bajo < 90 ? doblar : 0, 0.18);
-    const alto = Math.min(this.enPiso ? altoCadera(this) : ALTO, (e.agachado && !this.carga ? 0.62 : 0.985 - 0.45 * this.dobla) * ALTO);
+    const alto = Math.min(this.enPiso ? altoCadera(this) : ALTO, (e.agachado && !this.carga ? 0.62 : 0.985 - 0.45 * this.dobla) * (1 - 0.42 * smooth(this.hunde)) * ALTO);
     const cerca = this.piso && this.piso.d < (this.enPiso && this.saltoT <= 0 ? ALTO + 0.27 : alto + 0.1);
     const pisa = cerca && this.saltoT <= 0;
     if (pisa && !this.enPiso) { // aterriza
       this.enPiso = true; juntaPies(this);
       if (this.caidaV < -6) { this.bal.vl += (j.azar() < 0.5 ? -1 : 1) * clamp((-this.caidaV - 5) * 0.4, 0.4, 2.2); this.bal.vf += clamp((-this.caidaV - 5) * 0.3, 0.3, 1.8); }
+      this.hunde = Math.max(this.hunde, clamp((-this.caidaV - 3) * 0.085, 0, 0.75)); // las rodillas amortiguan
       if (this.caidaV < -4) { j.ev('cae', this.pies(), { b: this.i, v: -this.caidaV }); this.tambaleo = Math.min(1, this.tambaleo + clamp((-this.caidaV - 5) * 0.09, 0, 0.6)); }
     } else if (!pisa) this.enPiso = false;
     if (pisa) { this.coyote = 0.12; this.tPiso += dt; } else this.tPiso = 0;
@@ -332,18 +349,18 @@ export class Gladiador {
     if (this.borracho > 0) { const a = Math.sin(j.t * 2.1 + this.i) * 0.55, c = Math.cos(a), n = Math.sin(a); [mx, mz] = [mx * c + mz * n, mz * c - mx * n]; }
     this.va = V(mx, 0, mz);
     let vmax = VEL * (e.agachado ? 0.5 : 1) * (this.furiaT > 0 ? 1.12 : 1) * (this.apuro || 1);
-    if (this.carga) vmax *= this.carga.g ? 0.72 : 0.85; if (this.manos.some((m) => m.en && m.en.g)) vmax *= 0.6; if (this.sujetan > 0) vmax *= 0.5; if (this.corona) vmax *= 0.93;
+    if (this.carga) vmax *= this.carga.g ? 0.72 : 0.85; if (this.manos.some((m) => m.en && m.en.g)) vmax *= 0.6; { const c = this.manos.find((m) => m.en && m.en.cosa)?.en.cosa; if (c?.b) vmax *= clamp(1.05 - c.b.mass() * 0.017, 0.55, 1); } if (this.sujetan > 0) vmax *= 0.5; if (this.corona) vmax *= 0.93;
     if (this.golpe && this.golpe.tipo === 'patada') vmax *= 0.25; if (this.golpe && this.golpe.tipo === 'arma') vmax *= 0.7;
     // el cuerpo mira para donde camina; con los brazos estirados, para donde mira la cámara; pegando, para donde pega
     const apunta = e.L || e.R || this.carga || this.apuntaT > 0 || this.manos.some((m) => m.en), yq = this.golpe && this.golpe.yaw != null ? this.golpe.yaw : apunta ? e.yaw : ml > 0.15 ? Math.atan2(mx, mz) : this.yaw, g1 = angDiff(this.yaw, yq), y0 = this.yaw;
-    this.yaw += this.golpe ? clamp(g1, -13 * dt, 13 * dt) : clamp(g1 * (1 - Math.exp(-14 * dt)), -11 * dt, 11 * dt);
+    this.yaw += this.golpe ? clamp(g1, -13 * dt, 13 * dt) : clamp(g1 * (1 - Math.exp(-(apunta ? 13 : 10) * dt)), -9.5 * dt, 9.5 * dt);
     this.giroV = lerp(this.giroV, clamp((this.yaw - y0) / dt, -12, 12), 0.15);
     this.apuntaT = Math.max(0, (this.apuntaT || 0) - dt);
 
     const vp = this.piso && pisa ? this.piso.v : V();
     if (pisa && !plancha) { // con los pies en la tierra
       this.empuja(V(0, dvy, 0));
-      let q = mul(this.va, vmax), ac = lenH(this.va) > 0.1 ? 30 : 24;
+      let q = mul(this.va, vmax), ac = lenH(this.va) > 0.1 ? 26 : 21;
       const av = this.golpe && this.golpe.av && this.golpe.t < this.golpe.pega ? this.golpe.av : null; if (av) { q = V(q.x * 0.5 + av.x, 0, q.z * 0.5 + av.z); ac = 34; }
       if (lenH(sub(v, vp)) > vmax * 1.35) ac = Math.min(ac, 15); // después de un empujón fuerte no frena en seco: resbala
       if (!camina(this, dt, f, q, ac)) return;
@@ -351,8 +368,8 @@ export class Gladiador {
       let q = mul(this.va, vmax), ac = lenH(this.va) > 0.1 ? 11 : 1.5; if (plancha) ac = 0;
       // manotazo salvador: en el aire, con las manos apretadas y mirando a un borde, el cuerpo se estira hacia él
       if ((e.L || e.R) && !this.carga && this.caidaV < 0.5 && this.manos.every((m) => !m.en) && ruedo) {
-        const b = this.bordeCerca();
-        if (b) { q = mul(b, 5.6); ac = 42; dvy += G * dt * 0.6; if (plancha && this.golpe.t > 0.15) this.golpe = null; }
+        const b = bordeCerca(this);
+        if (b) { q = mul(b, 5.2); ac = 34; dvy += G * dt * 0.6; if (plancha && this.golpe.t > 0.15) this.golpe = null; }
       }
       if (this.lanzadoT > 0) ac = Math.min(ac, 6);
       const dv = clampLen(V(q.x - v.x, 0, q.z - v.z), ac * dt * f);
@@ -360,7 +377,7 @@ export class Gladiador {
       if (v.y < -2.5 && !plancha) j.pisotea(this);
     }
     const dv = this.dvPie || V();
-    this.incl = V(lerp(this.incl.x, (v.x - vp.x) * 0.038 + dv.x * 0.42, 0.14), 0, lerp(this.incl.z, (v.z - vp.z) * 0.038 + dv.z * 0.42, 0.14));
+    this.incl = V(lerp(this.incl.x, (v.x - vp.x) * 0.036 + dv.x * 0.26, 0.11), 0, lerp(this.incl.z, (v.z - vp.z) * 0.036 + dv.z * 0.26, 0.11));
     this.camina = clamp(Math.hypot(v.x - vp.x, v.z - vp.z) / 3.2, 0, 1);
   }
   // perdió el equilibrio: al piso, para el lado que se iba
@@ -421,8 +438,9 @@ export class Gladiador {
       if (!quiere && m.en) this.suelta(m, 0);
       if (quiere && !m.en && m.cansada <= 0 && m.t > 0.1 && !this.carga && !(this.golpe && this.golpe.tipo === 'arma')) this.intentaAgarrar(m);
       if (m.en && m.en.g) this.tironea(m, dt);
-      if (m.en && m.en.cosa && !this.carga) this.suelta(m, 0.1);
+      if (m.en && m.en.cosa) this.arrastra(m, dt);
     }
+    { const [i, d] = this.manos, a = i.en?.cosa, b = d.en?.cosa; if (!this.carga && ((a && a === b) || (this.arma && a && i.en.t > 0.2))) this.levantaCosa(a); } // con las dos manos (o con la otra ocupada) la levanta
     if (this.carga) this.sigueCarga(dt, e);
     // las dos manos en el mismo rival: levantarlo
     const [i, d] = this.manos;
@@ -607,150 +625,16 @@ export class Gladiador {
       if (cos > 0.3 && d < md) { md = d; cosa = c; }
     }
     if (cosa && !conArma) {
-      m.busca = cosa.b.translation();
-      if (dist(puño, m.busca) < cosa.radio + 0.32 || m.t > 0.32) this.levantaCosa(cosa);
+      // la palma va al costado que le toca
+      const p = cosa.b.translation(), f = fwdOf(this.in.yaw), s = (m.lado ? -1 : 1) * cosa.radio * 0.72, q = V(p.x + f.z * s - f.x * cosa.radio * 0.4, p.y, p.z - f.x * s - f.z * cosa.radio * 0.4); m.busca = q;
+      if (dist(puño, q) < 0.26 || (m.t > 0.3 && dist(puño, p) < cosa.radio + 0.45)) { m.en = { cosa, local: qrot(qinv(cosa.b.rotation()), clampLen(sub(puño, p), cosa.radio)), t: 0 }; j.ev('agarra', puño, { a: this.i, b: -1 }); }
       return;
     }
     // 3) sogas
     const so = buscaSoga(this, h, clamp(Math.sin(this.elev) * 0.6, this.enPiso ? -0.1 : 0.12, 0.56) + (m.lado ? 0.12 : 0));
     if (so) { m.busca = so.p; if (dist(puño, so.p) < 0.3 || m.t > 0.18) { m.en = { soga: so.k, s: so.s, t: 0 }; j.ev('agarra', so.p, { a: this.i, b: -1 }); } return; }
-    // 4) paredes y bordes
-    const va = Math.hypot(this.in.mx, this.in.mz) > 0.3;
-    if (this.enPiso && !(m.t > 0.12 && va) && !(m.t > 0.3)) return;
-    const ap = this.buscaApoyo(h, m.lado, 0, this.enPiso && !va ? this.elev : Math.max(this.elev, 0.55));
-    if (!ap) return;
-    m.busca = ap.p;
-    if (dist(puño, ap.p) < 0.3 || (m.t > 0.2 && dist(h, ap.p) < LARGO_BRAZO + 0.16)) {
-      m.en = { muro: ap.cuerpo, p: ap.p, local: ap.local, n: ap.n, borde: ap.borde, t: 0, id: (this.idMano = (this.idMano || 0) + 1) };
-      j.ev('manotazo', ap.p, { a: this.i });
-    }
-  }
-  apoyo(hit, p, n, borde, fuera) {
-    const cuerpo = hit.collider.parent();
-    if (cuerpo && cuerpo.isDynamic()) return null;
-    const mueve = cuerpo && !cuerpo.isFixed() ? cuerpo : null;
-    return { cuerpo: mueve, p, local: mueve ? qrot(qinv(cuerpo.rotation()), sub(p, cuerpo.translation())) : null, n: fuera, borde, nn: n };
-  }
-  // busca dónde poner la mano: primero un borde, si no la pared
-  buscaApoyo(h, lado, subir = 0, elev = 0.55) {
-    const { R, w } = this;
-    const f = fwdOf(this.in.yaw);
-    const lado1 = V(f.z, 0, -f.x), sep = lado ? -0.06 : 0.06;
-    const o = mad(h, lado1, sep);
-    const cos = this.pos(0);
-    const pared = w.castRayAndGetNormal(new R.Ray(V(cos.x + lado1.x * (sep * 4), Math.min(h.y, o.y) + subir, cos.z + lado1.z * (sep * 4)), f), 0.95, true, undefined, RAYO_MUNDO);
-    const bajo = pared || w.castRayAndGetNormal(new R.Ray(V(cos.x, cos.y - 0.1, cos.z), f), 0.95, true, undefined, RAYO_MUNDO);
-    if (!bajo) return null;
-    const toi = bajo.timeOfImpact ?? bajo.toi, n = bajo.normal;
-    if (Math.abs(n.y) > 0.6) return null;
-    const fuera = norm(V(n.x, 0, n.z));
-    const px = cos.x + f.x * (toi + 0.12) + lado1.x * sep * 4, pz = cos.z + f.z * (toi + 0.12) + lado1.z * sep * 4;
-    const arriba = h.y + 0.62 + subir;
-    const tope = w.castRayAndGetNormal(new R.Ray(V(px, arriba, pz), V(0, -1, 0)), 1.35, false, undefined, RAYO_MUNDO);
-    if (tope) {
-      const y = arriba - (tope.timeOfImpact ?? tope.toi);
-      if (tope.normal.y > 0.7 && y > cos.y - ALTO + 0.85 && y < arriba - 0.02) {
-        const libre = !w.castRay(new R.Ray(V(px, y + 0.1, pz), V(0, 1, 0)), 0.8, true, undefined, RAYO_MUNDO);
-        if (libre) return this.apoyo(tope, V(px - f.x * 0.08, y + 0.02, pz - f.z * 0.08), tope.normal, true, fuera);
-      }
-    }
-    if (!pared) return null;
-    const t2 = pared.timeOfImpact ?? pared.toi;
-    const p = V(cos.x + lado1.x * sep * 4 + f.x * (t2 - 0.03), h.y + (subir ? 0.3 + subir : clamp(Math.sin(elev) * 0.58, -0.1, 0.56)), cos.z + lado1.z * sep * 4 + f.z * (t2 - 0.03));
-    const alta = w.castRayAndGetNormal(new R.Ray(V(p.x - f.x * 0.4, p.y, p.z - f.z * 0.4), f), 0.8, true, undefined, RAYO_MUNDO);
-    if (!alta) return null;
-    return this.apoyo(alta, p, n, false, fuera);
-  }
-  // dirección al borde agarrable más cercano, si lo tengo adelante
-  bordeCerca() {
-    const { R, w } = this, f = fwdOf(this.in.yaw), p = this.pos(0);
-    // dos rayos, uno por hombro: así ninguno se cuela por la rendija entre dos baldosas
-    for (const s of [0.17, -0.17]) for (const dy of [-0.5, -0.1, 0.4, 0.95]) {
-      const y = p.y + dy, ox = p.x + f.z * s, oz = p.z - f.x * s, h = w.castRay(new R.Ray(V(ox, y, oz), f), 1.75, true, undefined, RAYO_MUNDO);
-      if (!h) continue;
-      const t = (h.timeOfImpact ?? h.toi) + 0.12, x = ox + f.x * t, z = oz + f.z * t;
-      const a = w.castRayAndGetNormal(new R.Ray(V(x, y + 0.75, z), V(0, -1, 0)), 0.8, false, undefined, RAYO_MUNDO);
-      if (a && a.normal.y > 0.7) return f;
-    }
-    return null;
-  }
-  puntoMuro(en) { return en.muro ? add(en.muro.translation(), qrot(en.muro.rotation(), en.local)) : en.p; }
-
-  // ---- colgarse, trepar y subir
-  escalar(dt) {
-    const e = this.in, an = this.antes, j = this.juego;
-    if (this.sube) return this.sigueSubida(dt);
-    const so = this.manos.filter((x) => x.en && x.en.soga != null); if (so.length) { for (const x of this.manos) if (x.en && x.en.n) this.suelta(x, 0.1); return enSoga(this, so, dt); }
-    const m = this.manos.filter((x) => x.en && x.en.n);
-    if (!m.length) { this.trepa = null; this.agarre = Math.min(100, this.agarre + dt * (this.enPiso ? 45 : 8)); return false; }
-    let A = V(), n = V(), borde = false, vm = V();
-    for (const x of m) {
-      const q = this.puntoMuro(x.en);
-      if (x.en.muro) { vm = x.en.muro.velocityAtPoint(q); }
-      A = mad(A, q, 1 / m.length); n = add(n, x.en.n); borde ||= x.en.borde; x.en.t += dt;
-    }
-    const pa = this.pos(0), llave = () => m.map((x) => x.en.id).join(), v = this.vel();
-    if (!this.trepa || this.trepa.soga) { this.trepa = { off: clamp(A.y - pa.y, 0.36, 1.08), n: m[0].en.n, t: 0, llave: llave() }; this.golpe = null; }
-    const tr = this.trepa; tr.t += dt; if (tr.llave !== llave()) { tr.llave = llave(); tr.off = clamp(A.y - pa.y, 0.34, 1.08); } // cambió una mano: el cuerpo se queda donde estaba
-    n = norm(n); tr.n = n;
-    // hacia la pared, subir; al revés, bajar; de costado, correrse. O sin caminar: mirar para abajo hace fuerza con los brazos
-    const lat = V(n.z, 0, -n.x), hacia = -(e.mx * n.x + e.mz * n.z), costado = e.mx * lat.x + e.mz * lat.z, jala = clamp((-e.pitch - 0.2) / 0.45, 0, 1);
-    this.agarre -= dt * (m.length === 1 ? 15 : 6.5) * (hacia > 0.3 || jala > 0.1 ? 1.25 : 1) * (this.corona ? 1.2 : 1);
-    if (this.agarre <= 0) { this.agarre = 12; this.sueltaManos(1.1); j.ev('resbala', pa, { b: this.i }); return false; }
-    if (e.salto !== an.salto || e.planchazo !== an.planchazo) { // salto de pared
-      this.sueltaManos(0.28);
-      const atras = hacia < -0.2 ? 4.5 : 0.6;
-      this.empuja(V(n.x * atras + lat.x * costado * 3.5 - v.x, 6.2 - v.y, n.z * atras + lat.z * costado * 3.5 - v.z));
-      this.saltoT = 0.25; j.ev('salta', this.pies(), { b: this.i });
-      return true;
-    }
-    if (hacia > 0.25) tr.off = Math.max(0.34, tr.off - dt * 1.3);
-    else if (hacia < -0.25) { tr.off = Math.min(1.08, tr.off + dt * 1.4); if (tr.off > 1.05 && this.piso && this.piso.d < ALTO + 0.12) { this.sueltaManos(0.3); return false; } }
-    else if (jala > 0.05) { const q = lerp(1, 0.34, jala); if (tr.off > q) tr.off = Math.max(q, tr.off - dt * 1.7); } else if (e.pitch > 0.25) tr.off = Math.min(1, tr.off + dt * 0.45);
-    // borde a la altura del pecho: subir
-    if (borde && ((hacia > 0.25 && A.y - pa.y < 0.62) || (jala > 0.75 && A.y - pa.y < 0.48))) {
-      this.sube = { t: 0, y: A.y, n, A, off: vm };
-      return this.sigueSubida(dt);
-    }
-    tr.paso = Math.max(0, (tr.paso || 0) - dt);
-    if (tr.paso <= 0 && hacia > 0.25 && !borde && tr.off < 0.62) { // pared larga: mano sobre mano
-      const baja = m.length === 2 && this.puntoMuro(m[0].en).y > this.puntoMuro(m[1].en).y ? m[1] : m[0];
-      const ap = this.buscaApoyo(this.hombro(baja.lado), baja.lado, 0.18);
-      if (ap && ap.p.y > A.y + 0.05) {
-        const dy = m.length === 2 ? (ap.p.y - this.puntoMuro(baja.en).y) / 2 : ap.p.y - this.puntoMuro(baja.en).y;
-        Object.assign(baja.en, { muro: ap.cuerpo, p: ap.p, local: ap.local, n: ap.n, borde: ap.borde, t: 0 });
-        tr.off += dy; tr.paso = 0.2;
-        j.ev('manotazo', ap.p, { a: this.i });
-      } else tr.paso = 0.15;
-    } else if (tr.paso <= 0 && Math.abs(costado) > 0.35 && Math.abs(hacia) < 0.7) this.costea(m, n, lat, Math.sign(costado), tr);
-    const q = V(A.x + n.x * 0.36 + lat.x * costado * 0.12, A.y - tr.off, A.z + n.z * 0.36 + lat.z * costado * 0.12);
-    const vq = add(clampLen(mul(sub(q, pa), 9), 3.4), vm);
-    this.empuja(V((vq.x - v.x) * 0.35, (vq.y - v.y) * 0.35 + G * dt, (vq.z - v.z) * 0.35));
-    this.yaw += clamp(angDiff(this.yaw, Math.atan2(-n.x, -n.z)), -9 * dt, 9 * dt);
-    this.enPiso = false; this.caidaV = 0; this.camina = 0;
-    return true;
-  }
-  // colgado, de costado: una mano avanza y la otra la alcanza
-  costea(m, n, lat, s, tr) {
-    const pos = (x) => dot(this.puntoMuro(x.en), lat) * s, orden = [...m].sort((a, b) => pos(b) - pos(a)), [guia, cola] = orden, sep = cola ? pos(guia) - pos(cola) : 0;
-    const x = !cola || sep < 0.42 ? guia : cola, paso = !cola || x === guia ? 0.28 : Math.min(0.3, sep - 0.14), { w, R } = this, p = mad(this.puntoMuro(x.en), lat, s * paso); tr.paso = 0.15;
-    let ap = null;
-    if (x.en.borde) { const o = V(p.x - n.x * 0.05, p.y + 0.35, p.z - n.z * 0.05), h = w.castRayAndGetNormal(new R.Ray(o, V(0, -1, 0)), 0.6, false, undefined, RAYO_MUNDO); if (h && h.normal.y > 0.7) ap = this.apoyo(h, V(p.x, o.y - (h.timeOfImpact ?? h.toi) + 0.02, p.z), h.normal, true, x.en.n); }
-    else { const h = w.castRayAndGetNormal(new R.Ray(mad(p, n, 0.35), mul(n, -1)), 0.6, true, undefined, RAYO_MUNDO); if (h && Math.abs(h.normal.y) < 0.6) ap = this.apoyo(h, mad(mad(p, n, 0.35), n, -((h.timeOfImpact ?? h.toi) - 0.03)), h.normal, false, norm(V(h.normal.x, 0, h.normal.z))); }
-    if (!ap) return;
-    Object.assign(x.en, { muro: ap.cuerpo, p: ap.p, local: ap.local, n: ap.n, borde: ap.borde, t: 0 }); this.juego.ev('manotazo', ap.p, { a: this.i });
-  }
-  sigueSubida(dt) {
-    const s = this.sube, pa = this.pos(0), v = this.vel();
-    s.t += dt;
-    const falta = s.y + ALTO * 0.98 - pa.y;
-    const vq = falta > 0.16 ? V(-s.n.x * (falta < 0.55 ? 1.6 : -0.1), 2.9, -s.n.z * (falta < 0.55 ? 1.6 : -0.1)) : V(-s.n.x * 3.1, 0.2, -s.n.z * 3.1);
-    this.empuja(V((vq.x - v.x) * 0.4, (vq.y - v.y) * 0.4 + G * dt, (vq.z - v.z) * 0.4));
-    if (falta < 0.5) for (const m of this.manos) if (m.en && m.en.n) this.suelta(m, 0.35);
-    const adentro = (s.A.x - pa.x) * s.n.x + (s.A.z - pa.z) * s.n.z;
-    if (s.t > 1.3 || (falta < 0.2 && adentro > 0.18)) { this.sube = null; this.sueltaManos(0.35); this.bal.vf += 1.6; this.juego.ev('subio', this.pies(), { b: this.i }); this.juego.favorA(this, 3); }
-    this.enPiso = false; this.caidaV = 0; this.camina = 0;
-    return true;
+    // 4) paredes, bordes, vigas, el piso: lo que toque
+    agarraMundo(this, m, h, puño);
   }
 
   // ---- sujetar a alguien con una mano: un elástico entre el puño y el cuerpo
@@ -770,6 +654,13 @@ export class Gladiador {
       en.zafa = (en.zafa || 0) + dt * 0.33 + (o.in.salto !== o.antes.salto ? 0.2 : 0);
       if (en.zafa > 1) { this.suelta(m, 0.8); this.juego.ev('zafa', q, { a: o.i, b: this.i }); const h = norm(V(-d.x, 0, -d.z)); o.empuja(mul(h, 1.5)); }
     }
+  }
+  // una cosa agarrada con una mano: la arrastro, y pesa. Lo liviano se alza; lo pesado tironea del brazo
+  arrastra(m, dt) {
+    const en = m.en, c = en.cosa; en.t += dt; if (!c.b || c.cargada || c.rota || c.enMano || this.carga) { this.suelta(m, 0.1); return; }
+    const p = add(c.b.translation(), qrot(c.b.rotation(), en.local)), h = this.hombro(m.lado), q = add(h, mul(this.brazo(), LARGO_BRAZO * 0.92)); if (dist(p, this.puño(m.lado)) > 1) { this.suelta(m, 0.3); return; }
+    const M = c.b.mass(), vq = add(clampLen(mul(sub(q, p), 9), 5), this.vel()), vp = c.b.velocityAtPoint(p), J = clampLen(mul(sub(vq, vp), M * 0.3), 7.6); // la fuerza de un brazo
+    c.b.applyImpulseAtPoint(J, p, true); this.empuja(mul(J, -0.55 / MASA_TOTAL)); c.lanzadaPor = this.i;
   }
   suelta(m, cansada = 0.15) {
     if (m.en && m.en.g) m.en.g.sujetan = Math.max(0, m.en.g.sujetan - 1);
@@ -797,17 +688,17 @@ export class Gladiador {
   sigueCarga(dt, e) {
     const c = this.carga; c.t += dt;
     const quiere = e.L || e.R;
-    const pe = this.pos(1), v = this.vel(), f = fwdOf(this.yaw), alto = this.altoCarga; // mirando para abajo lo lleva adelante; si no, sobre la cabeza
+    // va donde apuntan los brazos: mirando para abajo contra las rodillas, derecho adelante de la cara, para arriba sobre la cabeza
+    const v = this.vel(), f = fwdOf(this.yaw), an = this.arcoCarga, hm = this.hombroMedio(this.manos), R = c.g ? 0.62 : 0.42 + c.cosa.radio, sale = smooth(c.t / 0.3), q = add(hm, add(mul(f, Math.cos(an) * R), V(0, Math.sin(an) * R * sale, 0)));
     if (c.g) {
       const o = c.g;
       if (o.eliminado || o.cargadoPor !== this) { this.carga = null; this.ignora(0); return; }
       // va cruzado sobre la cabeza
-      const ad = lerp(0.62, 0.06, alto), q = V(pe.x + f.x * ad, pe.y + Math.min(lerp(0.35, 0.86, smooth(c.t / 0.35)), lerp(0.05, 0.86, alto)), pe.z + f.z * ad);
       const lado = V(f.z, 0, -f.x);
-      const partes = [[0, -0.18], [1, 0.2], [2, 0.6], [7, -0.45], [9, -0.45]];
+      const partes = [[0, -0.18], [1, 0.2], [2, 0.56], [7, -0.45], [9, -0.45]];
       for (const [k, off] of partes) {
         const b = o.b[k], p = b.translation(), t = mad(q, lado, off), bv = b.linvel();
-        const vq = add(clampLen(mul(sub(t, p), 14), 9), v), kk = k < 2 ? 0.5 : 0.22;
+        const vq = add(clampLen(mul(sub(t, p), 12), 8), v), kk = k < 2 ? 0.36 : k === 2 ? 0.14 : 0.06; // la cabeza y las piernas cuelgan
         b.setLinvel(V(bv.x + (vq.x - bv.x) * kk, bv.y + (vq.y - bv.y) * kk + G * dt, bv.z + (vq.z - bv.z) * kk), true);
       }
       const acostado = limb(mul(lado, -1), V(0, 1, 0)); // columna a lo largo de los hombros del que carga
@@ -816,13 +707,13 @@ export class Gladiador {
       const b = c.cosa.b;
       if (!c.cosa.b || c.cosa.rota) { this.carga = null; return; }
       const p = b.translation(), bv = b.linvel();
-      const ad = lerp(0.42 + c.cosa.radio, 0.12, alto), q = V(pe.x + f.x * ad, pe.y + Math.min(lerp(0.2, 0.62 + c.cosa.radio, smooth(c.t / 0.3)), lerp(-0.35, 0.62 + c.cosa.radio, alto)), pe.z + f.z * ad);
-      const vq = add(clampLen(mul(sub(q, p), 14), 9), v);
-      b.setLinvel(V(bv.x + (vq.x - bv.x) * 0.5, bv.y + (vq.y - bv.y) * 0.5, bv.z + (vq.z - bv.z) * 0.5), true);
+      const vq = add(clampLen(mul(sub(q, p), 11), 8), v), kk = clamp(6.5 / b.mass(), 0.2, 0.5); // cuanto más pesa, más tarda en seguirte
+      b.setLinvel(V(bv.x + (vq.x - bv.x) * kk, bv.y + (vq.y - bv.y) * kk, bv.z + (vq.z - bv.z) * kk), true);
       b.setAngvel(mul(b.angvel(), 0.85), true);
     }
     if (!quiere) this.sueltaCarga(true);
   }
+  get arcoCarga() { return clamp(this.in.pitch * 1.5 + 0.8, -0.75, 1.42); }
   get altoCarga() { return smooth(clamp((this.in.pitch + 0.62) / 0.42, 0, 1)); }
   zafan(o) {
     this.sueltaCarga(false);
@@ -878,25 +769,25 @@ export class Gladiador {
   pose(dt, f, e) {
     if (this.tiroT > 0) this.tiroT -= dt;
     const Y = qy(this.yaw), fw = fwdOf(this.yaw), de = V(-fw.z, 0, fw.x); // de = su derecha (-X local)
-    const g = this.golpe, t = this.juego.t;
-    let adelante = this.incl.x * fw.x + this.incl.z * fw.z, costado = this.incl.x * de.x + this.incl.z * de.z;
-    adelante = clamp(adelante, -0.45, 0.55); costado = clamp(costado, -0.4, 0.4);
+    const g = this.golpe, t = this.juego.t, tr = this.trepa, su = this.sube, pie = this.pie;
+    let adelante = clamp(this.incl.x * fw.x + this.incl.z * fw.z, -0.4, 0.5), costado = clamp(this.incl.x * de.x + this.incl.z * de.z, -0.35, 0.35);
     // qué pie va adelante: de ahí salen el giro de hombros y el vaivén de los brazos
-    const pp = this.pie.p, sw = clamp(((pp[0].x - pp[1].x) * fw.x + (pp[0].z - pp[1].z) * fw.z) * 1.3, -1, 1), cam = this.enPiso ? Math.max(this.camina || 0, Math.abs(sw)) : 0;
+    const pp = pie.p, cam = this.enPiso ? this.camina || 0 : 0, sw = clamp(((pp[0].x - pp[1].x) * fw.x + (pp[0].z - pp[1].z) * fw.z) * 1.05, -1, 1) * cam;
     // mareado: dibuja círculos
-    adelante += Math.sin(t * 5.1 + this.i) * 0.14 * this.tambaleo + this.bal.f * 0.95; costado += Math.cos(t * 4.3 + this.i) * 0.14 * this.tambaleo - this.bal.l * 0.95;
-    let giro = sw * -0.12 * cam, kTorso = 0.3;
+    adelante += Math.sin(t * 4.1 + this.i) * 0.13 * this.tambaleo + this.bal.f * 0.95 + 0.13 * cam * cam; costado += Math.cos(t * 3.4 + this.i) * 0.13 * this.tambaleo - this.bal.l * 0.95 - pie.vaiven * 0.05 * cam;
+    let giro = sw * -0.16, kTorso = 0.3;
     const enc = e.agachado ? 1 : this.dobla || 0; // qué tan encogido está
-    if (!this.trepa) adelante += 0.55 * enc + 0.35 * (this.dobla || 0);
-    if (this.trepa) { adelante = 0.05; costado = Math.sin(t * 3) * 0.05; }
-    if (this.carga) adelante -= 0.16;
+    if (!tr) adelante += 0.55 * enc + 0.35 * (this.dobla || 0) + 0.3 * smooth(this.hunde);
+    if (tr) { adelante = tr.f || 0; costado = tr.l || 0; giro = 0; kTorso = 0.24; }
+    if (su) { adelante = 0.85 * Math.sin(Math.PI * clamp(su.u * 1.05, 0, 1)); costado = 0; kTorso = 0.36; }
+    if (this.carga) adelante -= 0.2 - 0.1 * this.altoCarga;
     if (this.tiroT > 0) adelante += 0.5;
     const G_ = g ? clamp((g.t - g.ini) / Math.max(0.01, g.pega - g.ini), 0, 1) : 0;
     if (g && g.tipo === 'puño') { const s = g.lado ? 1 : -1; giro = g.t < g.ini ? -0.45 * s : lerp(-0.45, 0.6, smooth(G_ * 1.6)) * s; adelante += g.tercero ? 0.1 : 0.08; kTorso = 0.45; }
     if (g && g.tipo === 'arma') { giro = g.t < g.ini ? -0.7 : lerp(-0.7, 0.75, smooth(G_)); adelante += g.t < g.ini ? -0.1 : 0.25; kTorso = 0.45; }
     if (g && g.tipo === 'patada') { adelante = g.t < g.ini ? 0.1 : -0.5; kTorso = 0.45; }
     if (g && g.tipo === 'plancha') { adelante = 1.35; costado = 0; kTorso = 0.4; }
-    const base = qmul(Y, qmul(qx(adelante * 0.55), qz(costado * 0.6)));
+    const base = qmul(Y, qmul(qx(adelante * 0.55), qz(costado * (tr ? 0.9 : 0.6))));
     const torso = qmul(Y, qmul(qy(giro), qmul(qx(adelante), qz(costado))));
     this.lleva(0, base, kTorso * f);
     this.lleva(1, torso, kTorso * f);
@@ -904,38 +795,49 @@ export class Gladiador {
     this.lleva(2, qmul(Y, qmul(qy(clamp(angDiff(this.yaw, e.yaw), -1, 1) * 0.6), qx(clamp(adelante * 0.2 + (g && g.tipo === 'plancha' ? -0.2 : mira), -0.7, 0.9)))), 0.28 * f);
 
     // piernas
-    const aire = !this.enPiso;
+    this.rebote = V(); const aire = !this.enPiso;
     for (const l of [0, 1]) {
-      const s = l ? -1 : 1, mu = l ? 9 : 7, pi = l ? 10 : 8;
-      const pega = g && g.tipo === 'patada' && l === g.lado;
-      if (!aire && !this.trepa && !this.sube && !pega && !(g && g.tipo === 'plancha')) { this.planta(l, f); continue; }
+      const s = l ? -1 : 1, pega = g && g.tipo === 'patada' && l === g.lado, plancha = g && g.tipo === 'plancha';
+      if (!aire && !tr && !su && !pega && !plancha) { this.planta(l, f); continue; }
+      if (!pega && !plancha) { this.cuelgaPierna(l, f, fw, de, tr, su); continue; }
       let a = 0, r = 0.12, ab = 0.05;
-      if (aire && !this.trepa) { a = l ? 0.75 : -0.15; r = l ? 1.2 : 0.7; ab = 0.14; if (this.caidaV < -8) { a = 0.4 + Math.sin(t * 17 + l * 3) * 0.7; r = 0.8; } }
-      if (this.trepa) { a = 0.35 + Math.sin(t * 6 + l * Math.PI) * (this.vel().y > 0.4 ? 0.5 : 0.08); r = 0.9; ab = 0.16; }
-      if (this.sube) { a = 1.5; r = 1.7; }
       if (pega) { if (g.t < g.ini) { a = 1.35; r = 1.9; } else if (g.t < g.pega + 0.08) { a = 1.5; r = 0.05; } else { a = 0.6; r = 0.8; } }
-      if (g && g.tipo === 'plancha') { a = -0.15; r = 0.25; ab = 0.12; }
-      const cad = g && g.tipo === 'plancha' ? base : qmul(Y, qx(adelante * 0.15));
-      const qm = qmul(cad, qmul(qz(ab * s), qx(-a)));
-      const k = (g && g.tipo === 'patada' ? 0.6 : 0.34) * f;
-      this.lleva(mu, qm, k, 18);
-      this.lleva(pi, qmul(qm, qx(r)), k, 18);
+      if (plancha) { a = -0.15; r = 0.25; ab = 0.12; }
+      const qm = qmul(plancha ? base : qmul(Y, qx(adelante * 0.15)), qmul(qz(ab * s), qx(-a))), k = (pega ? 0.6 : 0.34) * f;
+      this.miembro(l ? 9 : 7, qm, qmul(qm, qx(r)), k * 0.8, 15);
     }
     // brazos
-    for (const l of [0, 1]) this.poseBrazo(l, f, e, { Y, fw, de, torso, g, G_, cam, sw, aire, t });
+    for (const l of [0, 1]) this.poseBrazo(l, f, e, { Y, fw, de, g, G_, cam, sw, aire, t });
+    this.empuja(mul(this.rebote, -1 / MASA_TOTAL));
+  }
+  // sin piso, las piernas cuelgan flojas y se hamacan con el cuerpo; solo se doblan para algo: saltar, abrazar la soga, subir una rodilla al borde
+  cuelgaPierna(l, f, fw, de, tr, su) {
+    const s = l ? 1 : -1, pen = this.pen, vy = this.vel().y; let a, r, ab = 0.09, k = 0.13, ri = 9;
+    if (tr && tr.soga && !su) { // los pies aprietan la soga
+      const S = this.juego.sogas[tr.k]; if (S) { const enc = clamp((1.05 - tr.off) / 0.5, 0, 1); this.pierna(l, add(puntoSoga(S, S.L + lerp(0.8, 0.56, enc)), mul(de, s * 0.05)), mad(fw, de, s * 0.9), 0.2 * f, 12); return; }
+    }
+    if (su) { const u = smooth((su.u - (l ? 0.34 : 0.6)) / 0.42); a = lerp(0.15, l ? 1.35 : 0.95, u); r = lerp(0.4, l ? 2.05 : 1.6, u); k = 0.22; ri = 11; }
+    else if (tr) { const m = this.manos[l], sube = m.en && m.en.v < 1 && tr.tira > 0.5 ? Math.sin(m.en.v * Math.PI) : 0, q = tr.tira; a = 0.06 + 0.3 * q + 0.4 * sube + (l ? 0.07 : 0); r = 0.22 + 0.45 * q + 0.6 * sube + (l ? 0.16 : 0); }
+    else { const sa = clamp(vy / 5, -1, 1), enc = 0.5 + 0.5 * sa; a = 0.1 + 0.42 * enc + (l ? 0.16 : -0.1); r = 0.28 + 0.75 * enc + (l ? 0.2 : 0); k = 0.16; ri = 10; }
+    let px = pen.x, pz = pen.z; const ad = px * fw.x + pz * fw.z; if (tr && !su && ad > 0.12) { px -= fw.x * (ad - 0.12); pz -= fw.z * (ad - 0.12); } // contra la pared no hay lugar para hamacarse
+    const d = norm(add(V(px, -Math.cos(a), pz), add(mul(fw, Math.sin(a)), mul(de, s * ab)))), q = limb(d, fw);
+    this.miembro(l ? 9 : 7, q, qmul(q, qx(r)), k * f, ri);
   }
   // la pierna llega hasta donde está clavado el pie (o hasta donde lo lleva la zancada)
   planta(l, f) {
-    const q = this.pie, b = l ? 9 : 7, c = this.punto(P.PELVIS, CADERA[l]), p = q.p[l], v = V(p.x - c.x, p.y + q.alza[l] - c.y, p.z - c.z);
+    const q = this.pie, p = q.p[l], fw = fwdOf(this.yaw), iz = V(fw.z, 0, -fw.x); // agachado: rodillas para afuera
+    this.pierna(l, V(p.x, p.y + q.alza[l], p.z), mad(fw, iz, (l ? -1 : 1) * (this.in.agachado ? 0.7 : 0.1)), 0.55 * f, 24);
+  }
+  pierna(l, p, ro, k, ritmo) {
+    const b = l ? 9 : 7, c = this.punto(P.PELVIS, CADERA[l]), v = sub(p, c);
     const d = clamp(len(v), 0.3, (MUSLO + PANTORRILLA) * 0.997), dir = norm(v);
     const al = Math.acos(clamp((MUSLO * MUSLO + d * d - PANTORRILLA * PANTORRILLA) / (2 * MUSLO * d), -1, 1)), fl = Math.PI - Math.acos(clamp((MUSLO * MUSLO + PANTORRILLA * PANTORRILLA - d * d) / (2 * MUSLO * PANTORRILLA), -1, 1));
-    const fw = fwdOf(this.yaw), iz = V(fw.z, 0, -fw.x), ro = mad(fw, iz, (l ? -1 : 1) * (this.in.agachado ? 0.7 : 0.12)); // agachado: rodillas para afuera
-    let u = mad(ro, dir, -dot(ro, dir)); u = len(u) > 1e-3 ? norm(u) : fw;
+    let u = mad(ro, dir, -dot(ro, dir)); u = len(u) > 1e-3 ? norm(u) : fwdOf(this.yaw);
     const m = limb(norm(add(mul(dir, Math.cos(al)), mul(u, Math.sin(al)))), u);
-    this.lleva(b, m, 0.62 * f, 26); this.lleva(b + 1, qmul(m, qx(fl)), 0.62 * f, 26);
+    this.miembro(b, m, qmul(m, qx(fl)), k, ritmo);
   }
   // orienta brazo y antebrazo para que el puño llegue a un punto
-  alcanza(l, punto, k, dobla, tiron = 0) {
+  alcanza(l, punto, k, dobla, tiron = 0, clavada = false) {
     const h = this.hombro(l), v = sub(punto, h);
     const d = clamp(len(v), 0.12, LARGO_BRAZO * 0.995), dir = norm(v);
     const cosA = clamp((BRAZO * BRAZO + d * d - ANTEB * ANTEB) / (2 * BRAZO * d), -1, 1), al = Math.acos(cosA);
@@ -943,21 +845,20 @@ export class Gladiador {
     let u = mad(dobla, dir, -dot(dobla, dir)); u = len(u) > 1e-3 ? norm(u) : V(0, 1, 0);
     const br = norm(add(mul(dir, Math.cos(al)), mul(u, -Math.sin(al))));
     const q = limb(br, u);
-    this.lleva(l ? 5 : 3, q, k, 22);
-    this.lleva(l ? 6 : 4, qmul(q, qx(-fl)), k, 22);
+    this.miembro(l ? 5 : 3, q, qmul(q, qx(-fl)), k * 0.8, 20);
     if (tiron) { // además lleva el puño en línea recta
       const b = this.b[l ? 6 : 4], bv = b.linvel(), t = d < LARGO_BRAZO * 0.99 ? punto : add(h, mul(dir, LARGO_BRAZO));
-      const vq = add(clampLen(mul(sub(t, this.puño(l)), 22), 13), this.vel());
+      const vq = add(clampLen(mul(sub(t, this.puño(l)), 22), 13), clavada ? V() : this.vel());
       b.setLinvel(V(lerp(bv.x, vq.x, tiron), lerp(bv.y, vq.y, tiron), lerp(bv.z, vq.z, tiron)), true);
     }
   }
   poseBrazo(l, f, e, c) {
-    const { fw, de, torso, g, G_, cam, sw, aire, t } = c;
+    const { fw, de, g, G_, cam, sw, aire, t } = c;
     const s = l ? 1 : -1, m = this.manos[l], pe = this.pos(1), hom = this.hombro(l);
     const arriba = V(0, 1, 0), dentro = mul(de, -s);
     if (this.carga) {
-      const h = this.altoCarga, alto = lerp(-0.12, this.carga.g ? 0.72 : 0.5, h), ad = lerp(0.52, 0.1, h);
-      this.alcanza(l, V(pe.x + de.x * s * 0.27 + fw.x * ad, pe.y + alto, pe.z + de.z * s * 0.27 + fw.z * ad), 0.45 * f, h > 0.5 ? add(fw, mul(dentro, 0.4)) : add(mul(de, s * 0.5), V(0, -0.4, 0)));
+      const c = this.carga, o = c.g ? c.g.pos(l ? 1 : 0) : c.cosa.b ? c.cosa.b.translation() : pe, an = c.g ? 0.05 : Math.min(0.26, c.cosa.radio * 0.8), arr = this.arcoCarga > 0.9, p = add(add(o, mul(de, s * an)), add(mul(fw, arr ? 0 : -0.12), V(0, arr ? -0.14 : -0.06, 0)));
+      this.alcanza(l, p, 0.5 * f, arr ? add(fw, mul(dentro, 0.4)) : add(mul(de, s * 0.6), V(0, -0.4, 0)), 0.2);
       return;
     }
     if (this.tiroT > 0) { this.alcanza(l, add(hom, add(mul(fw, 0.6), V(0, 0.1, 0))), 0.5 * f, arriba); return; }
@@ -980,28 +881,25 @@ export class Gladiador {
       return;
     }
     if (g && g.tipo === 'plancha') { this.alcanza(l, add(hom, add(mul(fw, 0.62), mul(de, s * 0.05))), 0.4 * f, arriba); return; }
-    if (m.en && m.en.soga != null) { this.alcanza(l, puntoSoga(this.juego.sogas[m.en.soga], m.en.s), 0.65, add(mul(de, s * 0.6), V(0, -0.2, 0)), 0.4); return; }
-    if (m.en && m.en.n) { this.alcanza(l, this.puntoMuro(m.en), 0.65, add(mul(de, s * 0.4), V(0, -0.2, 0)), 0.4); return; }
+    if (m.en && m.en.soga != null) { this.alcanza(l, add(puntoSoga(this.juego.sogas[m.en.soga], m.en.sv ?? m.en.s), mul(fw, -0.22 * Math.sin(Math.PI * clamp(Math.abs((m.en.sv ?? m.en.s) - m.en.s) / 0.58, 0, 1)))), 0.65, add(mul(de, s * 0.6), V(0, -0.2, 0)), 0.4); return; }
+    if (m.en && m.en.n) { this.alcanza(l, dondeMano(m.en), 0.6, add(mul(de, s * 0.55), V(0, this.sube ? 0.3 : -0.35, 0)), 0.45, !m.en.muro); return; }
     if (m.en && m.en.g) { this.alcanza(l, m.en.g.punto(m.en.k, m.en.local), 0.5 * f, add(mul(de, s * 0.6), V(0, -0.3, 0)), 0.3); return; }
+    if (m.en && m.en.cosa && m.en.cosa.b) { this.alcanza(l, add(m.en.cosa.b.translation(), qrot(m.en.cosa.b.rotation(), m.en.local)), 0.5 * f, add(mul(de, s * 0.6), V(0, -0.3, 0)), 0.3); return; }
     if ((l ? e.R : e.L) && this.juego.fase === 'juego') { // estirado buscando qué agarrar
       const q = m.busca || add(hom, mul(this.brazo(), 0.62));
-      this.alcanza(l, q, 0.5 * f, add(mul(de, s * 0.5), V(0, -0.4, 0)), m.busca ? 0.35 : 0.12);
+      this.alcanza(l, q, (m.busca ? 0.45 : 0.28) * f, add(mul(de, s * 0.5), V(0, -0.4, 0)), m.busca ? 0.3 : 0.08);
       return;
     }
     if (this.sube) { this.alcanza(l, V(hom.x + fw.x * 0.2, this.sube.y + 0.05, hom.z + fw.z * 0.2), 0.4 * f, arriba); return; }
-    if (aire && this.caidaV < -8) { this.alcanza(l, add(hom, add(mul(de, s * 0.45), V(0, 0.3 + Math.sin(t * 19 + l * 2) * 0.3, 0))), 0.3 * f, arriba); return; }
+    if (aire && this.caidaV < -8) { this.alcanza(l, add(hom, add(mul(de, s * 0.34), add(V(0, 0.42 + Math.sin(t * 7 + l * 2) * 0.1, 0), mul(fw, Math.cos(t * 6 + l * 3) * 0.12)))), 0.16 * f, arriba); return; } // cae de muy alto: los brazos quedan arriba
     if (this.apuntaT > 0 || g || (l === 1 && this.arma)) { this.guardia(l, f, c); return; }
     // a punto de caerse: molinetes con los brazos
     const inc = inclinado(this);
-    if (!aire && inc > 0.3) { const w = t * 17 + l * 2.4, k = Math.min(1, (inc - 0.3) * 3.5); this.alcanza(l, add(hom, add(mul(de, s * (0.42 + 0.1 * k)), add(V(0, 0.12 + Math.sin(w) * 0.34 * k, 0), mul(fw, Math.cos(w) * 0.34 * k)))), 0.34 * f, arriba); return; }
-    // caminar: brazos sueltos y un poco abiertos, de forzudo torpe
-    const bal = -sw * (l ? -1 : 1) * 0.6 * cam;
-    const sep = 0.22 + 0.1 * cam + (aire ? 0.9 : 0) + inc * 1.2 + this.tambaleo * 0.5;
-    const d = norm(add(V(0, -1, 0), add(mul(de, s * sep), mul(fw, bal + 0.05))));
-    const q = limb(d, add(fw, mul(dentro, 0.3)));
-    this.lleva(l ? 5 : 3, q, 0.2 * f);
-    this.lleva(l ? 6 : 4, qmul(q, qx(-0.35 - 0.5 * cam)), 0.2 * f);
-    void torso;
+    if (!aire && inc > 0.45) { const w = t * 9.5 + l * 2.4, k = Math.min(1, (inc - 0.45) * 4); this.alcanza(l, add(hom, add(mul(de, s * (0.42 + 0.1 * k)), add(V(0, 0.12 + Math.sin(w) * 0.32 * k, 0), mul(fw, Math.cos(w) * 0.32 * k)))), 0.26 * f, arriba); return; }
+    // sueltos: cuelgan, acompañan el paso y llegan tarde a todo. En el aire flotan un poco
+    const pen = this.pen, flota = aire ? clamp(0.25 - this.vel().y * 0.11, 0.1, 1.1) : 0, bal = -sw * (l ? -1 : 1) * 0.75, sep = 0.17 + 0.05 * cam + flota * 0.8 + inc * 0.9 + this.tambaleo * 0.4;
+    const d = norm(add(V(pen.x * 0.8, -1 + flota * 0.55, pen.z * 0.8), add(mul(de, s * sep), mul(fw, bal - 0.03)))), q = limb(d, add(fw, mul(dentro, 0.3)));
+    this.miembro(l ? 5 : 3, q, qmul(q, qx(-0.3 - 0.75 * cam - Math.max(0, bal) * 0.5 - flota * 0.2)), 0.16 * f, 11);
   }
   guardia(l, f, { fw, de }) {
     const s = l ? 1 : -1, hom = this.hombro(l);
