@@ -2,6 +2,7 @@
 // Un toque de clic (o de Q / E) es una piña; mantenerlo, agarrar.
 import { entradaVacia } from './sim/gladiador.js';
 const TOQUE = 0.17, tope = (x, a, b) => Math.max(a, Math.min(b, x));
+const TECLAS = [...'QWERTASDFGCVNTJLHI'].map((c) => 'Key' + c).concat('Tab', 'Space', 'ControlLeft', 'ShiftLeft', 'AltLeft'); // Escape no: tiene que servir para salir
 const MANOS = { KeyQ: 0, KeyJ: 0, KeyE: 1, KeyL: 1 };
 
 export class Control {
@@ -10,8 +11,9 @@ export class Control {
     this.e = entradaVacia();
     addEventListener('keydown', (ev) => {
       if (!this.activo || ev.target.matches?.('input')) return;
-      // Ctrl+S, Ctrl+D y compañía no tienen que abrir ventanas en medio de una pelea
-      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code) || (ev.ctrlKey && /^Key[ASDEFQ]$/.test(ev.code))) ev.preventDefault();
+      // Ctrl+S, Ctrl+D y compañía no tienen que abrir ventanas en medio de una pelea. Ctrl+W solo se puede frenar en pantalla completa
+      if (['Space', 'Tab', 'AltLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.code) || ((ev.ctrlKey || ev.metaKey) && /^(Key[A-Z]|Digit\d)$/.test(ev.code) && !(ev.shiftKey && ev.code === 'KeyI'))) ev.preventDefault();
+      if (ev.code === 'ControlLeft' && !ev.repeat && !this.completa) this.alCtrl?.();
       if (ev.repeat) return;
       this.t[ev.code] = 1; this.usaPad = false; this.tecla(ev.code);
     });
@@ -25,7 +27,14 @@ export class Control {
   }
   // hay que hacer clic para que el navegador preste el mouse
   get faltaClic() { return this.activo && !this.trabado && !this.usaPad && !this.sinMouse; }
-  traba() { if (this.trabado) return; try { const p = this.lienzo.requestPointerLock(); p?.catch?.(() => {}); } catch {} }
+  traba() { if (!this.trabado) try { const p = this.lienzo.requestPointerLock(); p?.catch?.(() => {}); } catch {} this.agranda(); }
+  // en pantalla completa el navegador le deja al juego las teclas que si no se guarda, como Ctrl+W
+  get completa() { return !!document.fullscreenElement; }
+  agranda() {
+    if (!this.aj.completa || this.completa || !document.fullscreenEnabled) return;
+    try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard?.lock?.(TECLAS)).catch(() => {}); } catch {}
+  }
+  achica() { navigator.keyboard?.unlock?.(); if (this.completa) document.exitFullscreen().catch(() => {}); }
   destraba() { if (document.pointerLockElement) document.exitPointerLock(); }
   gira(dy, dp) { this.yaw += dy; this.pitch = tope(this.pitch + dp, -1.05, 0.75); }
   // con el rival fijado, la cámara lo sigue sola
@@ -60,7 +69,7 @@ export class Control {
     if (t.ArrowLeft) this.gira(2.4 * dt, 0); if (t.ArrowRight) this.gira(-2.4 * dt, 0); if (t.ArrowUp) this.gira(0, 1.4 * dt); if (t.ArrowDown) this.gira(0, -1.4 * dt);
     e.pieI = si && !!(t.KeyA || p?.i); e.pieD = si && !!(t.KeyD || p?.d);
     e.adel = si && !!(t.KeyW || p?.y < -0.35); e.atras = si && !e.adel && !!(t.KeyS || p?.y > 0.35);
-    e.agachado = si && !!(t.ShiftLeft || t.ShiftRight || p?.c);
+    e.agachado = si && !!(t.ShiftLeft || t.ShiftRight || (t.ControlLeft && this.completa) || p?.c);
     e.yaw = this.yaw; e.pitch = this.pitch + 0.14;
     // recién agarra cuando ya no puede ser un golpe
     const a = performance.now(), man = (k) => si && this.mano[k] != null && a - this.mano[k] > TOQUE * 1000 * 0.8;

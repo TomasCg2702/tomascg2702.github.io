@@ -12,7 +12,7 @@ import { Latido } from './red/latido.js';
 import { FL, PF } from './foto.js';
 
 const $ = (s) => document.querySelector(s), guarda = (c, v) => { try { localStorage.setItem('coliseo-' + c, JSON.stringify(v)); } catch {} }, trae = (c, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('coliseo-' + c)) }; } catch { return d; } };
-const aj = trae('ajustes', { efectos: 0.8, tribuna: 0.6, musica: 0.5, sens: 1, invertir: false, chuleta: true, calidad: matchMedia('(pointer: coarse)').matches ? 0 : 2 }), yo = trae('yo', { nom: '' }), cfg = cfgSana(trae('partida', { mapa: 'torre', total: 4, nivel: 1 }));
+const aj = trae('ajustes', { efectos: 0.8, tribuna: 0.6, musica: 0.5, sens: 1, invertir: false, chuleta: true, completa: true, calidad: matchMedia('(pointer: coarse)').matches ? 0 : 2 }), yo = trae('yo', { nom: '' }), cfg = cfgSana(trae('partida', { mapa: 'torre', total: 4, nivel: 1 }));
 let P = null, E, ctl, son, menu, hud, ent = null, pausa = false, fin = false, enJuego = false, orbita = 0, ult = performance.now(), lentos = 0, cuadros = 0, mirando = 0;
 
 function avisa(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('si'); clearTimeout(avisa.t); avisa.t = setTimeout(() => a.classList.remove('si'), 2600); }
@@ -53,9 +53,9 @@ const hace = (a, v, el) => {
   ({
     solo: () => menu.solo(cfg), crear, unirse: () => menu.unirse(), entrar: () => entrar(menu.el.querySelector('input.cod')?.value || ''), entrena: () => nuevaSolo(true), ayuda: () => menu.ayuda(), ajustes: () => menu.ajustes(aj), 'ayuda-p': () => menu.ayuda(true), 'ajustes-p': () => menu.ajustes(aj, true), volver: () => menu.inicio(yo.nom), pausa: () => pausar(true), seguir: () => pausar(false),
     dale: () => { if (P?.codigo || (P && !P.esFondo && fin)) P.empieza(); else nuevaSolo(); }, mapa: () => cambia({ mapa: v }), total: () => cambia({ total: +v }), nivel: () => cambia({ nivel: +v }), equipos: () => cambia({ equipos: +v }), corto: () => cambia({ corto: +v }), equipo: () => P.ponEquipo(P.id, +v),
-    alasala: () => { if (P.codigo) { P.alaSala(); enJuego = pausa = fin = false; hud.ve(false); ctl.activo = false; menu.sala(P); } else { cierraP(); fondo(); menu.solo(cfg); } }, salir: () => { cierraP(); fondo(); menu.inicio(yo.nom); if (location.hash) history.replaceState(null, '', location.pathname + location.search); },
+    alasala: () => { if (P.codigo) { P.alaSala(); enJuego = pausa = fin = false; hud.ve(false); ctl.activo = false; menu.sala(P); } else { cierraP(); fondo(); menu.solo(cfg); } }, salir: () => { ctl.achica(); cierraP(); fondo(); menu.inicio(yo.nom); if (location.hash) history.replaceState(null, '', location.pathname + location.search); },
     copiar: async () => { const u = `${location.origin}${location.pathname}#${P.codigo}`; try { await navigator.clipboard.writeText(`Vení a jugar a Escalada del Caos: ${u}`); avisa('Invitación copiada'); } catch { avisa('Pasales el código ' + P.codigo); } },
-    'aj-invertir': () => { aj.invertir = !!+v; guarda('ajustes', aj); menu.ajustes(aj, pausa); }, 'aj-calidad': () => { aj.calidad = +v; guarda('ajustes', aj); menu.ajustes(aj, pausa); ponCalidad(); },
+    'aj-invertir': () => { aj.invertir = !!+v; guarda('ajustes', aj); menu.ajustes(aj, pausa); }, 'aj-completa': () => { aj.completa = !!+v; guarda('ajustes', aj); if (!aj.completa) ctl.achica(); menu.ajustes(aj, pausa); }, 'aj-calidad': () => { aj.calidad = +v; guarda('ajustes', aj); menu.ajustes(aj, pausa); ponCalidad(); },
   })[a]?.();
 };
 function ponCalidad() { E.cambiaCalidad(aj.calidad); if (P?.gente && E.s) E.arma(P.cfg.mapa, P.gente); }
@@ -86,6 +86,9 @@ function mide(dt) { cuadros++; if (dt > 0.034) lentos++; if (cuadros > 300) { if
 try {
   const barra = $('#carga i'); if (!document.createElement('canvas').getContext('webgl2')) throw new Error('sin webgl'); await Promise.all([R.init(), carga((x) => { barra.style.width = Math.round(x * 100) + '%'; })]);
   E = new Escena($('#escena'), aj.calidad); son = new Sonido(aj); ctl = new Control(E.r.domElement, aj); menu = new Menu(hace); hud = new Hud(); menu.alClic = () => son.toca('boton', { v: 0.5, eco: 0 });
+  ctl.alCtrl = () => avisa('Agachate con Shift: Ctrl + W te cierra la pestaña');
+  // si igual se escapa una combinación que cierra la pestaña, el navegador pregunta antes
+  addEventListener('beforeunload', (e) => { if (enJuego && !fin) { e.preventDefault(); e.returnValue = ''; } });
   ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); if (e.code === 'KeyH' && enJuego && !e.repeat) { aj.chuleta = !aj.chuleta; guarda('ajustes', aj); hud.chuleta(aj.chuleta); } });
   addEventListener('hashchange', () => { if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); }); addEventListener('pagehide', () => { if (P?.codigo) P.salir(); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   fondo(); menu.inicio(yo.nom); if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); requestAnimationFrame(cuadro); $('#carga').classList.add('va'); setTimeout(() => $('#carga').remove(), 700); window.CO = { get P() { return P; }, get E() { return E; }, ctl, hace, menu, hud, son };
