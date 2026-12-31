@@ -44,7 +44,7 @@ export class Juego {
       this.barraB = w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(b.p.x, b.p.y, b.p.z));
       for (let k = 0; k < b.brazos; k++) {
         const a = k / b.brazos * Math.PI * 2, m = (b.r0 + b.r1) / 2;
-        w.createCollider(cd.capsule((b.r1 - b.r0) / 2, 0.13).setTranslation(Math.sin(a) * m, 0, Math.cos(a) * m).setRotation(qmul(qy(a), qx(Math.PI / 2))).setFriction(0.2).setCollisionGroups(grupo(B.FIJO << 10, TODOS | B.COSA)), this.barraB);
+        w.createCollider(cd.capsule((b.r1 - b.r0) / 2, 0.13).setTranslation(Math.sin(a) * m, b.altos?.[k] || 0, Math.cos(a) * m).setRotation(qmul(qy(a), qx(Math.PI / 2))).setFriction(0.2).setCollisionGroups(grupo(B.FIJO << 10, TODOS | B.COSA)), this.barraB);
       }
     }
     this.bald = (mapa.baldosas || []).map((d) => {
@@ -394,10 +394,11 @@ export class Juego {
         const p = g.pos(0), r = Math.hypot(p.x - b.p.x, p.z - b.p.z);
         if (r < b.r0 * 0.6 || r > b.r1 + 0.15) continue;
         const pies = Math.min(g.pos(8).y, g.pos(10).y) - 0.3, cab = g.pos(2).y + 0.15;
-        if (g.activo && !g.trepa && !g.sube && (Math.max(pies, p.y - ALTO) > b.p.y + 0.02 || cab < b.p.y - 0.15)) continue;
-        if (!g.activo && Math.abs(p.y - b.p.y) > 0.4) continue;
-        if (g.trepa || g.sube) { if (Math.abs(g.pos(1).y - b.p.y) > 0.5) continue; }
-        for (let k = 0; k < b.brazos; k++) {
+        for (let k = 0; k < b.brazos; k++) { // la baja se salta, la alta se pasa agachado
+          const by = b.p.y + (b.altos?.[k] || 0);
+          if (g.activo && !g.trepa && !g.sube && (Math.max(pies, p.y - ALTO) > by + 0.02 || cab < by - 0.13)) continue;
+          if (!g.activo && Math.abs(p.y - by) > 0.4) continue;
+          if ((g.trepa || g.sube) && Math.abs(g.pos(1).y - by) > 0.5) continue;
           const a = z.a + k / b.brazos * Math.PI * 2;
           const dx = Math.sin(a), dz = Math.cos(a), rx = p.x - b.p.x, rz = p.z - b.p.z;
           const al = rx * dx + rz * dz, lat = rx * dz - rz * dx; // lateral: + hacia donde gira

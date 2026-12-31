@@ -309,6 +309,7 @@ function esquivaBarra(j, g, b, N) {
   for (let k = 0; k < z.brazos; k++) {
     const a = j.barra.a + k / z.brazos * Math.PI * 2;
     const falta = (((f - a) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / j.barra.v;
+    if (z.altos?.[k]) { if (falta < 0.5 || falta > Math.PI * 2 / j.barra.v - 0.2) { if (b.cede !== k + Math.floor(j.t / 2) * 9) { b.cede = k + Math.floor(j.t / 2) * 9; b.agacha = j.azar() < N.salta; } if (b.agacha) b.bajo = true; } continue; }
     if (falta < 0.36 && falta > 0.12 && b.barra !== Math.floor(j.t)) { b.barra = Math.floor(j.t); if (j.azar() < N.salta) mas(g, 'salto'); }
   }
 }

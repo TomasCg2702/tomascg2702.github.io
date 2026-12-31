@@ -5,7 +5,7 @@ import { lienzo } from './carga.js';
 import { FL, PF } from '../foto.js';
 import { TIPOS_COSA } from '../sim/mapas.js';
 
-const N = 900, M = 220, r = (a, b) => a + Math.random() * (b - a);
+const N = 1400, M = 220, r = (a, b) => a + Math.random() * (b - a);
 class Nube { // partículas que miran siempre a la cámara
   constructor(escena, suma) {
     this.k = 0; this.p = Array.from({ length: N }, () => ({ v: 0 })); const g = (this.g = new THREE.BufferGeometry());
@@ -40,11 +40,11 @@ export class Efectos {
     this.chispas(p, 40, 2.2); this.polvo({ x: p.x, y: p.y - 0.4, z: p.z }, 18, 2.2);
   }
   // una llamita: lengüeta que sube y se achica, y de vez en cuando humo
-  llama(x, y, z, r0, f = 1) { const a = r(0, 6.28), d = Math.sqrt(Math.random()) * r0; this.luz.tira({ x: x + Math.sin(a) * d, y: y + r(0, 0.08), z: z + Math.cos(a) * d, vx: r(-0.2, 0.2), vy: r(1.1, 2.4) * f, vz: r(-0.2, 0.2), roce: 0.8, vida: r(0.25, 0.6), tam: r(0.28, 0.55) * f, crece: -0.5 * f, c: Math.random() < 0.6 ? FUEGO : [1, 0.72, 0.25], a: 0.62 }); if (Math.random() < 0.07) this.humo.tira({ x, y: y + 0.6 * f, z, vx: r(-0.2, 0.2), vy: r(0.8, 1.5), vz: r(-0.2, 0.2), roce: 0.5, vida: r(0.8, 1.6), tam: 0.4 * f, crece: 0.6, c: HUMO, a: 0.24 }); }
+  llama(x, y, z, r0, f = 1) { const a = r(0, 6.28), q = Math.sqrt(Math.random()), d = q * r0, m = 1.25 - q * 0.6; this.luz.tira({ x: x + Math.sin(a) * d, y: y + 0.1 * f, z: z + Math.cos(a) * d, vx: r(-0.2, 0.2) - Math.sin(a) * d * 0.5, vy: r(1.2, 2.6) * f * m, vz: r(-0.2, 0.2) - Math.cos(a) * d * 0.5, roce: 0.7, vida: r(0.3, 0.65), tam: r(0.34, 0.6) * f * m, crece: -0.55 * f, c: Math.random() < 0.7 ? FUEGO : [1, 0.68, 0.22], a: 0.4 }); if (Math.random() < 0.07) this.humo.tira({ x, y: y + 0.6 * f, z, vx: r(-0.2, 0.2), vy: r(0.8, 1.5), vz: r(-0.2, 0.2), roce: 0.5, vida: r(0.8, 1.6), tam: 0.4 * f, crece: 0.6, c: HUMO, a: 0.24 }); }
   fuegos(dt, f, munecos) {
     this.debe = Math.min(3, (this.debe || 0) + dt * 60 * (this.n < 1 ? 0.5 : 1)); while (this.debe >= 1) { this.debe--;
-      for (const c of f.charcos) if (c.tipo === 'fuego') for (let k = 0; k < 2; k++) if (Math.random() < Math.min(0.75, c.t)) this.llama(c.x, c.y, c.z, c.r * 0.85, 1);
-      for (const c of f.cosas) if (TIPOS_COSA[c.tipo] === 'brasero' && Math.random() < 0.34) this.llama(c.x, c.y + 0.22, c.z, 0.2, 0.75);
+      for (const c of f.charcos) if (c.tipo === 'fuego') for (let k = 0; k < 4; k++) if (Math.random() < Math.min(0.85, c.t * 0.6)) this.llama(c.x, c.y, c.z, c.r * 0.85, 1.25);
+      for (const c of f.cosas) if (TIPOS_COSA[c.tipo] === 'brasero' && Math.random() < 0.4) this.llama(c.x, c.y + 0.2, c.z, 0.2, 0.75);
       f.g.forEach((g, i) => { if (g.fl & FL.eliminado || !munecos[i]) return;
         if (g.pf & PF.arde) for (const h of ['spine_02', 'pelvis', 'spine_03']) if (Math.random() < 0.6) { munecos[i].punto(h, _v); this.llama(_v.x, _v.y - 0.1, _v.z, 0.2, 0.9); }
         if (g.pf & PF.furia && Math.random() < 0.6) { munecos[i].punto(al(['spine_03', 'pelvis', 'head']), _v); this.luz.tira({ x: _v.x + r(-0.3, 0.3), y: _v.y + r(-0.3, 0.3), z: _v.z + r(-0.3, 0.3), vx: 0, vy: r(0.6, 1.6), vz: 0, vida: r(0.4, 0.8), tam: r(0.1, 0.22), c: [1, 0.78, 0.2], a: 0.8 }); }

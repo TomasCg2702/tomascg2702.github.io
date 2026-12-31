@@ -107,6 +107,7 @@ for (const ko of [true, false]) { // levantar y tirar
   [j, g, e] = solo(); e.adel = true; j.corre(3); ok('inclinarse solo no te tira', g.activo && g.bal.f > 0.2, g.bal.f.toFixed(2)); g.recibe({ daño: 1, dv: V(4.5, 0, 0) }); e.pieI = true; j.corre(1.2); ok('empujado por atrás, inclinado y en una pata: al piso', j.hubo('tropieza') === 1);
   [j, g, e] = solo(); e.agachado = true; const z0 = g.pos(0).z; j.corre(3, (t) => { const n = Math.floor(t / 0.24), q = t - n * 0.24 < 0.2; e.pieI = q && n % 2 === 0; e.pieD = q && n % 2 === 1; }); ok('cangrejo hacia la izquierda', z0 - g.pos(0).z > 1.5 && Math.abs(g.pos(0).x + 9) < 1, (z0 - g.pos(0).z).toFixed(1) + ' m');
 }
+for (const [nom, baja, bajo, da] of [['la barra alta te peina si estás parado', 0, 0, 1], ['la barra alta se pasa agachado', 0, 1, 0]]) { const j = arma('foso', 1, [[4, 0, 0, 0]]), g = j.g[0]; g.libre = true; j.tronco.t = j.sismo.t = 999; j.jugado = 20; j.barra.a = Math.PI / 2 - 0.7 - Math.PI; j.barra.v = 0.9; void baja; g.in.agachado = !!bajo; j.corre(1.5); ok(nom, (j.hubo('barra') > 0) === !!da, j.hubo('barra')); }
 { // azotes
   const nuevo = (n, d) => { const j = arma('torre', n, d); j.cosas.slice().forEach((c) => j.borraCosa(c)); j.tronco.t = j.sismo.t = 99; return j; };
   let j = nuevo(1, [[8, 0, 6, 0]]), g = j.g[0]; g.libre = true; Object.assign(j.tronco, { est: 2, x: 8, z: 0, dir: 1 }); j.corre(1.2); ok('el tronco barre', j.hubo('tronco') === 1 && !g.activo);

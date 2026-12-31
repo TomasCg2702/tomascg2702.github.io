@@ -83,7 +83,7 @@ const foso = {
   piezas: [cil(0, 0.4, 0, 0.42, 0.45, 'marmol')],
   baldosas: baldosas(),
   pinchos: [], catapultas: [],
-  barra: { p: V(0, 0.44, 0), r0: 0.45, r1: 8.2, brazos: 2, vel: 0.75, acel: 0.012, desde: 14, max: 2.1 },
+  barra: { p: V(0, 0.44, 0), r0: 0.45, r1: 8.2, brazos: 2, altos: [0, 1.2], vel: 0.75, acel: 0.012, desde: 14, max: 2.1 },
   salidas: [0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * Math.PI * 2; return V(Math.sin(a) * 5.4, 0, Math.cos(a) * 5.4); }),
   cosas: [['barril', 3.4, 0, 6.6], ['barril', -3.4, 0, -6.6], ['bomba', 6.8, 0, -3], ['cajon', -6.8, 0, 3], ['anfora', 2, 0, -2.1], ['anfora', -2, 0, 2.1], ['brasero', 4.9, 0, 4.9], ['brasero', -4.9, 0, -4.9]],
   armas: [[0, 0, 7.2], [0, 0, -7.2], [7.2, 0, 0.8], [-7.2, 0, -0.8]].map((a) => V(...a)),
