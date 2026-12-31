@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#111}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import R from '../vendor/rapier/rapier.mjs'; import { Juego } from '../js/sim/juego.js'; import { saca } from '../js/foto.js'; import { carga } from '../js/dibujo/carga.js'; import { Escena } from '../js/dibujo/escena.js';
+await R.init(); await carga(); window.THREE = THREE; const COL = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24];
+const E = (window.E = new Escena(document.body, 2));
+window.arma = (mapa, n, semilla = 1, bot = true) => { const gente = Array.from({ length: n }, (_, i) => ({ nom: 'B' + i, bot, nivel: 2, eq: -1, color: COL[i] })); window.j = new Juego(R, { mapa, semilla }, gente); E.arma(mapa, gente); };
+window.pasa = (n, dt = 1 / 60) => { for (let k = 0; k < n; k++) { j.paso(); j.eventos.length = 0; if (k > n - 40) { const f = saca(j); f.g.forEach((g, i) => E.m[i].pone(g, dt)); } } };
+window.foto = (mira, yo = 0) => { E.dist = 99; E.primera = true; E.dibuja(saca(j), 1 / 60, yo, mira); };
+window.cerca = (i, a, l, h = 1.3, dy = 0) => { const q = j.g[i].pos(1); foto({ fija: 1, p: new THREE.Vector3(q.x + Math.sin(a) * l, q.y - 1.35 + h, q.z + Math.cos(a) * l), q: new THREE.Vector3(q.x, q.y + dy, q.z) }); };
+window.mano = (i, l, a, d) => { const q = E.m[i].punto("middle_01_" + l); foto({ fija: 1, p: new THREE.Vector3(q.x + Math.sin(a) * d, q.y + 0.08, q.z + Math.cos(a) * d), q }); };
+window.hasta = (k, tras = 0, max = 9000, cond = null) => { for (let n = 0; n < max; n++) { j.paso(); const e = j.eventos.find((x) => x.k === k && (!cond || cond(x))); j.eventos.length = 0; if (e) { pasa(tras + 1); return e; } if (n % 3 === 0) { const f = saca(j); f.g.forEach((g, i) => E.m[i].pone(g, 1 / 20)); } } };
+window.de = (e, a, l, h, dy = 0) => foto({ fija: 1, p: new THREE.Vector3(e.x + Math.sin(a) * l, e.y + h, e.z + Math.cos(a) * l), q: new THREE.Vector3(e.x, e.y + dy, e.z) });
+window.listo = true;
+</script>
