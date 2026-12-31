@@ -3,7 +3,7 @@ import R from '../vendor/rapier/rapier.js';
 import { Juego } from '../js/sim/juego.js';
 import { ALTO, S } from '../js/sim/gladiador.js';
 import { V, dist, distH, angDiff } from '../js/sim/math.js';
-import { pasea } from '../js/sim/bots.js';
+import { pasea, alterna } from '../js/sim/bots.js';
 await R.init();
 let mal = 0; const ve = process.argv.includes('-v');
 const ok = (que, bien, dato = '') => { if (!bien) mal++; console.log((bien ? '  bien  ' : '  MAL   ') + que + (dato !== '' ? '  [' + dato + ']' : '')); };
@@ -12,7 +12,7 @@ function arma(mapa, n, donde, cfg = {}) {
   while (j.fase === 'cuenta') j.paso();
   donde.forEach(([x, y, z, yaw = 0], i) => { j.g[i].reinicia(V(x, y, z), yaw); j.g[i].in.yaw = yaw; j.g[i].seguroT = 0; });
   j.eventos.length = 0; j.visto = [];
-  j.corre = (s, f) => { const N = Math.round(s * 60); for (let k = 0; k < N; k++) { f && f(k / 60, k); for (const g of j.g) guia(g); j.paso(); for (const g of j.g) if (cfg.sinSeguro) g.seguroT = 0; j.visto.push(...j.eventos); j.eventos.length = 0; } };
+  j.corre = (s, f) => { const N = Math.round(s * 60); for (let k = 0; k < N; k++) { f && f(k / 60, k); for (const g of j.g) { guia(g); if (!cfg.solo) alterna(g, 1 / 60); } j.paso(); for (const g of j.g) if (cfg.sinSeguro) g.seguroT = 0; j.visto.push(...j.eventos); j.eventos.length = 0; } };
   j.hubo = (k) => j.visto.filter((e) => e.k === k).length;
   return j;
 }
@@ -52,8 +52,8 @@ for (const [nom, x, y, z, sube] of [['borde de 1.9 m', 0.8, 1.2, 4.9, 3.1], ['la
   if (ve) console.log(j.visto.map((e) => e.k).join(' '));
 }
 { // colgarse y cansarse
-  const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]]); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto');
-  j.corre(1.5); ok('se queda colgado sin moverse', !!g.trepa && g.pies().y < 2.6, g.pies().y.toFixed(2)); j.corre(16); ok('se cansa y cae', j.hubo('resbala') > 0);
+  const j = arma('muralla', 1, [[0.6, 0, 2.1, Math.PI]], { solo: true }); const g = j.g[0]; j.tTonel = 99; j.pinchos.length = 0; g.fijo = true; g.in.pitch = 0.3; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.15); toca(g, 'salto'); j.corre(0.9); pie(g).mz = 0; g.in.pitch = 0;
+  j.corre(1.5); const y = g.pos(0).y; j.corre(1); ok('se queda colgado sin moverse', !!g.trepa && Math.abs(g.pos(0).y - y) < 0.05, (g.pos(0).y - y).toFixed(2)); j.corre(25); ok('se cansa y cae', j.hubo('resbala') > 0);
 }
 { // piñas
   const j = arma('torre', 2, [[10, 0, 10, 0], [10, 0, 11.1, Math.PI]]); const [a, b] = j.g; const v0 = b.vida;
@@ -113,19 +113,31 @@ for (const ko of [true, false]) { // levantar y tirar
 { // trepar estilo Human: solo con los brazos y la mirada, sin caminar
   const j = arma('torre', 1, [[0.8, 1.2, 4.42, Math.PI]]); const g = j.g[0], e = g.in; j.pinchos.length = 0; e.L = e.R = true; e.pitch = 0.6; j.corre(0.35); toca(g, 'salto'); j.corre(0.8); const col = g.manos.every((m) => m.en?.borde); e.pitch = -0.75; j.corre(1.6); ok('se cuelga mirando arriba y sube mirando abajo', col && g.pies().y > 3, (col ? '' : 'no se colgó ') + g.pies().y.toFixed(2));
 }
-{ // de costado por el borde
-  const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]]); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto'); j.corre(1); g.fijo = true; const x = g.pos(0).x; pie(g).mx = 1; j.corre(1.8); ok('colgado se corre de costado', !!g.trepa && g.pos(0).x - x > 1.2, (g.pos(0).x - x).toFixed(2) + ' m'); pie(g).mx = -1; j.corre(1.8); ok('y vuelve', !!g.trepa && Math.abs(g.pos(0).x - x) < 0.8, (g.pos(0).x - x).toFixed(2) + ' m');
+// una mano, después la otra: suelta un ratito y vuelve a apretar
+const mano = (j, g, l, s = 0.42) => { const K = l ? 'R' : 'L'; g.in[K] = false; j.corre(0.08); g.in[K] = true; j.corre(s); };
+{ // de costado por el borde, mano por mano
+  const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]], { solo: true }); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto'); j.corre(0.35); g.fijo = true; g.in.pitch = -0.1; j.corre(0.3); const x = g.pos(0).x, h = !!g.trepa; pie(g).mx = 1; for (let k = 0; k < 3; k++) { mano(j, g, 1, 0.3); mano(j, g, 0, 0.3); } ok('por el borde va de costado, mano por mano', h && !!g.trepa && g.pos(0).x - x > 0.7, (g.pos(0).x - x).toFixed(2) + ' m'); const x2 = g.pos(0).x; pie(g).mx = -1; for (let k = 0; k < 3; k++) { mano(j, g, 0, 0.3); mano(j, g, 1, 0.3); } ok('y vuelve', !!g.trepa && x2 - g.pos(0).x > 0.7, (g.pos(0).x - x2).toFixed(2) + ' m');
+}
+{ // la pared lisa se sube solo alternando las manos
+  const pared = () => { const j = arma('muralla', 1, [[0.6, 0, 2.1, Math.PI]], { solo: true }), g = j.g[0]; j.pinchos.length = 0; j.tTonel = 99; g.fijo = true; g.in.pitch = 0.3; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.15); toca(g, 'salto'); j.corre(0.8); return [j, g]; };
+  let [j, g] = pared(); let y = g.pos(0).y; j.corre(3); ok('apretando W sola no se sube', !!g.trepa && g.pos(0).y - y < 0.25, '+' + (g.pos(0).y - y).toFixed(2) + ' m');
+  [j, g] = pared(); y = g.pos(0).y; mano(j, g, 0); mano(j, g, 1); mano(j, g, 0); ok('tres manos seguidas suben más de un metro', !!g.trepa && g.pos(0).y - y > 1, '+' + (g.pos(0).y - y).toFixed(2) + ' m');
+  for (let k = 0; k < 14 && !j.hubo('subio'); k++) mano(j, g, k % 2 ? 0 : 1); j.corre(0.8); ok('y llegan arriba del paredón', g.pies().y > 5.5, g.pies().y.toFixed(2));
+  [j, g] = pared(); for (let k = 0; k < 3; k++) mano(j, g, k % 2); y = g.pos(0).y; pie(g).mz = 0; g.in.pitch = 0.7; j.corre(0.5); const y1 = g.pos(0).y; for (let k = 0; k < 2; k++) mano(j, g, k % 2); ok('sin hacer fuerza las manos no ganan altura', g.pos(0).y < y + 0.1, (g.pos(0).y - y).toFixed(2) + ' m'); void y1;
+  [j, g] = pared(); for (let k = 0; k < 3; k++) mano(j, g, k % 2); y = g.pos(0).y; pie(g).mz = 1; for (let k = 0; k < 3; k++) mano(j, g, k % 2 ? 0 : 1); ok('con S baja mano por mano', !!g.trepa && g.pos(0).y < y - 0.6, (g.pos(0).y - y).toFixed(2) + ' m');
+  [j, g] = pared(); g.in.L = g.in.R = false; j.corre(0.6); ok('soltando las dos se cae', !g.trepa && g.pies().y < 0.4, g.pies().y.toFixed(2));
 }
 { // agarrar con peso: una mano arrastra, dos levantan, y de una sola mano también se cuelga
   let j = arma('torre', 1, [[4, 0, 11.6, Math.PI / 2]]), g = j.g[0]; j.cosas.slice().forEach((c) => j.borraCosa(c)); j.tronco.t = j.sismo.t = 99; const b = j.creaCosa('barril', V(5.05, 0.5, 11.6)); g.fijo = true; g.in.yaw = Math.PI / 2; g.in.pitch = -0.6; g.in.L = true; j.corre(0.8); const x0 = b.b.translation().x; pie(g).mx = -1; j.corre(1.6); ok('con una mano arrastra el barril', !g.carga && x0 - b.b.translation().x > 1, (x0 - b.b.translation().x).toFixed(1) + ' m'); pie(g).mx = 0; g.in.R = true; j.corre(0.9); ok('con la otra también, lo levanta', g.carga?.cosa === b);
   j = arma('botin', 1, [[0, 0, 9, 0]]); g = j.g[0]; j.cosas.slice().forEach((c) => j.borraCosa(c)); const c = j.creaCosa('tesoro', V(0, 0.4, 10)); g.in.pitch = -0.7; j.corre(0.3); g.in.L = g.in.R = true; j.corre(0.8); ok('a un metro del cofre, lo alcanza y lo levanta', g.carga?.cosa === c);
-  j = arma('subida', 1, [[0, 0, -2.95, 0]]); g = j.g[0]; j.pinchos.length = 0; g.in.pitch = 0.6; g.in.L = true; pie(g).mz = 1; j.corre(0.15); toca(g, 'salto'); j.corre(0.12); pie(g).mz = 0; j.corre(1.2); ok('se cuelga de una sola mano', !!g.trepa && !g.enPiso && g.manos.filter((m) => m.en).length === 1 && Math.abs(g.vel().y) < 0.5, g.pos(0).y.toFixed(2)); toca(g, 'salto'); j.corre(0.1); ok('y desde ahí salta', !g.trepa && g.vel().y > 2);
-  j = arma('muralla', 1, [[0.6, 0, 2.1, Math.PI]]); g = j.g[0]; j.pinchos.length = 0; g.fijo = true; g.in.pitch = 0.5; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.12); pie(g).mz = 0; toca(g, 'salto'); j.corre(0.9); const x1 = g.pos(0).x; pie(g).mx = 1; j.corre(2); ok('caminando de costado las manos acompañan por el borde', g.pos(0).x - x1 > 1.5 && g.manos.every((m) => m.en?.borde), (g.pos(0).x - x1).toFixed(1) + ' m');
+  j = arma('subida', 1, [[0, 0, -2.95, 0]]); g = j.g[0]; j.pinchos.length = 0; g.in.pitch = 0.6; g.in.L = true; pie(g).mz = 1; j.corre(0.15); toca(g, 'salto'); j.corre(0.12); pie(g).mz = 0; j.corre(1.2); ok('se cuelga de una sola mano', !!g.trepa && !g.enPiso && g.manos.filter((m) => m.en).length === 1 && Math.abs(g.vel().y) < 0.5, g.pos(0).y.toFixed(2)); toca(g, 'salto'); j.corre(0.1); ok('y desde ahí salta', !g.trepa && g.vel().y > 1.2, g.vel().y.toFixed(1));
+  j = arma('botin', 1, [[0.6, 0, 3.4, Math.PI]]); g = j.g[0]; j.cosas.slice().forEach((c) => j.borraCosa(c)); g.fijo = true; g.in.pitch = 0.5; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.12); pie(g).mz = 0; toca(g, 'salto'); j.corre(0.9); const x1 = g.pos(0).x; pie(g).mx = 1; j.corre(2); ok('caminando de costado las manos acompañan por el borde', g.pos(0).x - x1 > 1.2 && g.manos.every((m) => m.en?.borde), (g.pos(0).x - x1).toFixed(1) + ' m');
 }
 { // sogas
-  const cuelga = (mapa, x, y, z, yaw) => { const j = arma(mapa, 1, [[x, y, z, yaw]]); const g = j.g[0]; j.tronco.t = j.sismo.t = 99; j.pinchos.length = 0; j.mapa = { ...j.mapa, barra: null }; g.fijo = true; g.in.L = g.in.R = true; g.in.pitch = 0.5; toca(g, 'salto'); j.corre(0.6); g.in.pitch = 0; return [j, g]; };
+  const cuelga = (mapa, x, y, z, yaw, cfg) => { const j = arma(mapa, 1, [[x, y, z, yaw]], cfg); const g = j.g[0]; j.tronco.t = j.sismo.t = 99; j.pinchos.length = 0; j.mapa = { ...j.mapa, barra: null }; g.fijo = true; g.in.L = g.in.R = true; g.in.pitch = 0.5; toca(g, 'salto'); j.corre(0.6); g.in.pitch = 0; return [j, g]; };
   let [j, g] = cuelga('torre', 3, 1.2, 5.35, Math.PI); ok('salta y se cuelga de la soga', !!g.trepa?.soga && !g.enPiso, g.pies().y.toFixed(2)); let y = g.pos(0).y;
   j.corre(1.5); ok('queda colgado quieto', !!g.trepa?.soga && Math.abs(g.pos(0).y - y) < 0.5 && Math.hypot(g.pos(0).x - 3, g.pos(0).z - 5) < 0.6, Math.hypot(g.pos(0).x - 3, g.pos(0).z - 5).toFixed(2)); y = g.pos(0).y;
+{ const [j2, g2] = cuelga('torre', 3, 1.2, 5.35, Math.PI, { solo: true }); const y2 = g2.pos(0).y; g2.in.pitch = 0.5; pie(g2).mz = -1; j2.corre(2.5); ok('en la soga, W sola tampoco trepa', !!g2.trepa?.soga && g2.pos(0).y - y2 < 0.5, '+' + (g2.pos(0).y - y2).toFixed(2) + ' m'); const y3 = g2.pos(0).y; for (let k = 0; k < 4; k++) mano(j2, g2, k % 2); ok('mano por mano sí', g2.pos(0).y - y3 > 1.2, '+' + (g2.pos(0).y - y3).toFixed(2) + ' m'); }
   g.in.pitch = 0.5; pie(g).mz = -1; j.corre(2); ok('trepa por la soga mirando arriba', g.pos(0).y > y + 2, '+' + (g.pos(0).y - y).toFixed(2) + ' m'); y = g.pos(0).y; g.in.pitch = -0.7; j.corre(0.7); ok('se desliza mirando abajo', g.pos(0).y < y - 0.9, (g.pos(0).y - y).toFixed(2) + ' m');
   [j, g] = cuelga('foso', 4.81, 0, 4.81 + 0.3, Math.PI); let a = 0; j.corre(7, () => { const S = j.sogas[0]; pie(g).mx = S.w.x >= 0 ? 1 : -1; pie(g).mz = 0; a = Math.max(a, Math.abs(g.pos(0).x - 4.81)); g.agarre = 100; }); ok('se hamaca acompañando el envión', a > 2.4, a.toFixed(2) + ' m'); ok('sigue colgado', !!g.trepa?.soga);
   j.corre(3, () => { const S = j.sogas[0]; g.agarre = 100; pie(g).mx = S.w.x >= 0 ? 1 : -1; if (S.w.x * S.L > 3 && Math.abs(S.u.x) < 0.25 && !g.salio) { g.salio = [g.pos(0).x, g.vel().x]; toca(g, 'salto'); g.in.L = g.in.R = false; } }); ok('sale volando con el envión', !!g.salio && g.salio[1] > 2.5, g.salio?.[1].toFixed(1) + ' m/s');

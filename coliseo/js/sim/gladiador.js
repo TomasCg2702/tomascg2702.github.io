@@ -436,7 +436,7 @@ export class Gladiador {
       if (m.cansada > 0) m.cansada -= dt;
       if (quiere) m.t += dt; else m.t = 0;
       if (!quiere && m.en) this.suelta(m, 0);
-      if (quiere && !m.en && m.cansada <= 0 && m.t > 0.1 && !this.carga && !(this.golpe && this.golpe.tipo === 'arma')) this.intentaAgarrar(m);
+      if (quiere && !m.en && m.cansada <= 0 && m.t > (this.trepa ? 0.02 : 0.1) && !this.carga && !(this.golpe && this.golpe.tipo === 'arma')) this.intentaAgarrar(m);
       if (m.en && m.en.g) this.tironea(m, dt);
       if (m.en && m.en.cosa) this.arrastra(m, dt);
     }
@@ -603,8 +603,9 @@ export class Gladiador {
         const p = o.pos(k), v = sub(p, h), d = len(v);
         const tirado = v.y < -0.55 && lenH(v) < 0.95; // está en el piso: hay que agacharse
         const cos = d < 0.2 || (tirado && lenH(v) < 0.3) ? 1 : tirado ? (v.x * fy.x + v.z * fy.z) / lenH(v) : dot(v, norm(V(dir.x, dir.y * 0.4, dir.z))) / d;
+        // trepando, la mano libre solo agarra al que está justo adelante
         const val = d - RADIO[k] + (1 - cos) * 0.35 + (k > 6 ? 0.12 : 0) + (k === 1 ? -0.12 : 0) + (o.ko ? -0.1 : 0);
-        if (cos > 0.25 && (tirado || d - RADIO[k] < 0.92) && val < md) { md = val; mejor = { g: o, k, d }; }
+        if (cos > (this.trepa ? 0.8 : 0.25) && (tirado || d - RADIO[k] < 0.92) && val < md) { md = val; mejor = { g: o, k, d }; }
       }
     }
     if (mejor && !conArma) {
@@ -618,7 +619,7 @@ export class Gladiador {
     }
     // 2) cosas
     let cosa = null; md = 1.32;
-    for (const c of j.cosas) {
+    if (!this.trepa) for (const c of j.cosas) {
       if (!c.b || c.enMano || c.cargada || c.tipo === 'arma' || c.tipo === 'vino') continue;
       const p = c.b.translation(), v = sub(p, h), d = len(v) - c.radio;
       const f = fwdOf(this.in.yaw), cos = (v.x * f.x + v.z * f.z) / (lenH(v) || 1);
@@ -632,7 +633,8 @@ export class Gladiador {
       return;
     }
     // 3) sogas
-    const so = buscaSoga(this, h, clamp(Math.sin(this.elev) * 0.6, this.enPiso ? -0.1 : 0.12, 0.56) + (m.lado ? 0.12 : 0));
+    const enS = !!this.trepa?.soga, so = this.trepa && !enS ? null : buscaSoga(this, h, enS ? 0.5 : clamp(Math.sin(this.elev) * 0.6, this.enPiso ? -0.1 : 0.12, 0.56) + (m.lado ? 0.12 : 0));
+    if (enS) { if (so && so.k === this.trepa.k) { m.en = { soga: so.k, s: so.s, sv: so.s + 0.3, t: 0 }; j.ev('manotazo', so.p, { a: this.i }); } return; } // colgado, la mano libre va más arriba
     if (so) { m.busca = so.p; if (dist(puño, so.p) < 0.3 || m.t > 0.18) { m.en = { soga: so.k, s: so.s, t: 0 }; j.ev('agarra', so.p, { a: this.i, b: -1 }); } return; }
     // 4) paredes, bordes, vigas, el piso: lo que toque
     agarraMundo(this, m, h, puño);

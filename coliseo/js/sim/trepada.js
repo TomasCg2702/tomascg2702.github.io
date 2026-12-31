@@ -1,5 +1,6 @@
 // Agarrarse, colgarse y trepar. Las manos se pegan donde tocan y el cuerpo cuelga de ellas con todo su peso:
 // los brazos son dos sogas que se acortan (tirar) y después empujan para abajo (pasar el borde). Cuánto tiran lo dice la mirada, o W.
+// Subir es mano por mano y lo hace el que juega: suelta una, hace fuerza con la otra, y al apretar de nuevo esa mano se agarra más arriba.
 import { V, add, sub, mul, mad, dot, len, lenH, norm, dist, clamp, lerp, smooth, fwdOf, angDiff, qrot, qinv } from './math.js';
 import { G, ALTO, LARGO_BRAZO, RAYO_MUNDO } from './gladiador.js';
 import { enSoga } from './sogas.js';
@@ -26,19 +27,20 @@ function apoyo(hit, p, n, borde, fuera, piso = false) {
 }
 const cuanto = (h) => h.timeOfImpact ?? h.toi;
 // h: el hombro. Primero un borde al alcance; si no, la pared a la altura de la mano
-export function buscaApoyo(g, h, lado, subir = 0, elev = 0.55, hacia = null) {
-  const { R, w } = g, f = hacia || fwdOf(g.in.yaw), lado1 = V(f.z, 0, -f.x), sep = lado ? -0.2 : 0.2, cos = g.pos(0), ox = cos.x + lado1.x * sep, oz = cos.z + lado1.z * sep;
+// o: { sep: corrimiento al costado, y: altura exacta en la pared, liso: no buscar bordes }
+export function buscaApoyo(g, h, lado, subir = 0, elev = 0.55, hacia = null, o = {}) {
+  const { R, w } = g, f = hacia || fwdOf(g.in.yaw), lado1 = V(f.z, 0, -f.x), sep = o.sep ?? (lado ? -0.2 : 0.2), cos = g.pos(0), ox = cos.x + lado1.x * sep, oz = cos.z + lado1.z * sep;
   const pared = w.castRayAndGetNormal(new R.Ray(V(ox, h.y + subir, oz), f), 0.95, true, undefined, RAYO_MUNDO);
   const bajo = pared || w.castRayAndGetNormal(new R.Ray(V(cos.x, cos.y - 0.1, cos.z), f), 0.95, true, undefined, RAYO_MUNDO);
   if (!bajo || Math.abs(bajo.normal.y) > 0.6) return null;
   const t1 = cuanto(bajo), fuera = norm(V(bajo.normal.x, 0, bajo.normal.z)), px = ox + f.x * (t1 + 0.12), pz = oz + f.z * (t1 + 0.12), arriba = h.y + 0.62 + subir;
-  const tope = w.castRayAndGetNormal(new R.Ray(V(px, arriba, pz), V(0, -1, 0)), 1.35, false, undefined, RAYO_MUNDO);
+  const tope = o.liso ? null : w.castRayAndGetNormal(new R.Ray(V(px, arriba, pz), V(0, -1, 0)), 1.35, false, undefined, RAYO_MUNDO);
   if (tope) {
     const y = arriba - cuanto(tope);
     if (tope.normal.y > 0.7 && y > cos.y - ALTO + 0.85 && y < arriba - 0.02 && !w.castRay(new R.Ray(V(px, y + 0.1, pz), V(0, 1, 0)), 0.8, true, undefined, RAYO_MUNDO)) return apoyo(tope, V(px - f.x * 0.08, y + 0.02, pz - f.z * 0.08), tope.normal, true, fuera);
   }
   if (!pared) return null;
-  const t2 = cuanto(pared), p = V(ox + f.x * (t2 - 0.03), h.y + (subir ? 0.36 + subir : clamp(Math.sin(elev) * 0.56, -0.12, 0.54)), oz + f.z * (t2 - 0.03));
+  const t2 = cuanto(pared), p = V(ox + f.x * (t2 - 0.03), o.y ?? h.y + (subir ? 0.36 + subir : clamp(Math.sin(elev) * 0.56, -0.12, 0.54)), oz + f.z * (t2 - 0.03));
   const alta = w.castRayAndGetNormal(new R.Ray(V(p.x - f.x * 0.4, p.y, p.z - f.z * 0.4), f), 0.8, true, undefined, RAYO_MUNDO);
   return alta ? apoyo(alta, V(p.x + f.x * (cuanto(alta) - 0.4 - 0), p.y, p.z + f.z * (cuanto(alta) - 0.4)), pared.normal, false, fuera) : null;
 }
@@ -58,8 +60,16 @@ export function bordeCerca(g) {
   }
   return null;
 }
+// colgado de una mano, la otra busca más arriba: hasta donde llegue el hombro. Por eso primero hay que hacer fuerza
+function siguiente(g, m, h) {
+  const f = mul(g.trepa.n, -1), iz = V(f.z, 0, -f.x), e = g.in, hacia = e.mx * f.x + e.mz * f.z, costado = e.mx * iz.x + e.mz * iz.z, s = m.lado ? -1 : 1, va = Math.abs(costado) > 0.35 ? Math.sign(costado) : 0, sep = 0.2 * s + (va === s ? 0.32 * s : 0);
+  if (hacia < -0.25) return buscaApoyo(g, h, m.lado, 0, 0, f, { sep, y: h.y - 0.05, liso: true }); // S: más abajo
+  const otra = g.manos.find((x) => x !== m && x.en && x.en.n)?.en; if (va && hacia <= 0.25 && otra) return buscaApoyo(g, h, m.lado, 0.16, 0.55, f, { sep, y: puntoMuro(otra).y }); // A o D: a la misma altura
+  return buscaApoyo(g, h, m.lado, 0.16, 0.55, f, { sep });
+}
 // la mano va para donde miro y se pega a lo que toca
 export function agarraMundo(g, m, h, puño) {
+  if (g.trepa) { const ap = siguiente(g, m, h); if (ap) ponMano(g, m, ap, 0.16); return; }
   const camina = Math.hypot(g.in.mx, g.in.mz) > 0.3, mio = g.elev; if (g.enPiso && !(m.t > 0.12 && camina) && !(m.t > 0.3)) return;
   const ap = buscaApoyo(g, h, m.lado, 0, g.enPiso && !camina ? mio : Math.max(mio, 0.55)) || (!g.enPiso || g.in.pitch < -0.5 || g.in.pitch > 0.35 ? palma(g, h, g.brazo()) : null);
   if (!ap || (ap.piso && g.enPiso && (m.t < 0.4 || camina))) return;
@@ -86,7 +96,7 @@ export function escalar(g, dt) {
   n = norm(n); const lat = V(n.z, 0, -n.x), hacia = -(e.mx * n.x + e.mz * n.z), costado = e.mx * lat.x + e.mz * lat.z, jala = clamp((-e.pitch - 0.2) / 0.36, 0, 1), v = g.vel(), pa = g.pos(0);
 
   // con los pies en el piso las manos solo sujetan: se camina hasta donde da el brazo
-  const pisa = g.piso && g.saltoT <= 0 && g.piso.d < ALTO + (g.trepa ? 0 : 0.07), enPiso = s.every((x) => x.en.piso);
+  const pisa = g.piso && g.saltoT <= 0 && g.piso.d < ALTO + (g.trepa ? 0.08 : 0.22), enPiso = s.every((x) => x.en.piso);
   if (pisa && (enPiso || (hacia <= 0.25 && jala < 0.05))) {
     if ((enPiso ? Math.hypot(e.mx, e.mz) > 0.3 : hacia < -0.25) && (g.tiraT = (g.tiraT || 0) + dt) > 0.22) { g.tiraT = 0; g.sueltaManos(0.35); return descansa(); } if (hacia >= -0.25 && !enPiso) g.tiraT = 0;
     const q = g.manosPie ||= { paso: 0 }; q.paso = Math.max(0, q.paso - dt); // caminando de costado, las manos acompañan por el borde
@@ -95,34 +105,27 @@ export function escalar(g, dt) {
   }
   if (!g.trepa || g.trepa.soga) { g.trepa = { n, t: 0, paso: 0, tira: clamp(1 - (A.y - H.y) / L0, 0, 0.8), f: 0, l: 0 }; g.golpe = null; }
   const tr = g.trepa; tr.t += dt; tr.n = n; tr.paso = Math.max(0, tr.paso - dt);
-  g.agarre -= dt * (m.length === 1 ? 15 : 6.5) * (hacia > 0.3 || jala > 0.1 ? 1.25 : 1) * (g.corona ? 1.2 : 1);
+  g.agarre -= dt * (m.length === 1 ? 8 : 4.2) * (hacia > 0.3 || jala > 0.1 ? 1.25 : 1) * (g.corona ? 1.2 : 1);
   if (g.agarre <= 0) { g.agarre = 12; g.sueltaManos(1.1); j.ev('resbala', pa, { b: g.i }); return false; }
   if (e.salto !== an.salto || e.planchazo !== an.planchazo) { // salto de pared, con el envión que traía
-    g.sueltaManos(0.28); const atras = hacia < -0.2 ? 4.5 : 0.6;
-    g.empuja(V(n.x * atras + lat.x * costado * 3.5 - v.x * 0.6, 6.2 - v.y, n.z * atras + lat.z * costado * 3.5 - v.z * 0.6)); g.saltoT = 0.25; j.ev('salta', g.pies(), { b: g.i }); return true;
+    const lejos = hacia < -0.2 || Math.abs(costado) > 0.35, atras = hacia < -0.2 ? 4.5 : 0.6; g.sueltaManos(lejos ? 0.28 : 0.42); g.agarre = Math.max(4, g.agarre - 12); // derecho para arriba es un manotón: no reemplaza a las manos
+    g.empuja(V(n.x * atras + lat.x * costado * 3.5 - v.x * 0.6, (lejos ? 6.2 : 3.5) - v.y, n.z * atras + lat.z * costado * 3.5 - v.z * 0.6)); g.saltoT = 0.25; j.ev('salta', g.pies(), { b: g.i }); return true;
   }
 
   // cuánto tiran los brazos: W es a fondo, S es aflojar; si no, la mirada. Arriba cuelga estirado, derecho se sostiene, abajo se levanta
   const quiere = hacia > 0.25 ? 1 : hacia < -0.25 ? 0 : clamp((0.3 - e.pitch) / 0.8, 0, 1);
-  tr.tira += clamp(quiere - tr.tira, -2.4 * dt, 3.4 * dt); const t = smooth(tr.tira), meta = A.y - lerp(L0, CERCA, t);
+  tr.tira += clamp(quiere - tr.tira, -2.4 * dt, 3.4 * dt); const t = smooth(tr.tira), tope = Math.max(...s.map((x) => puntoMuro(x.en).y)), meta = lerp(A.y, tope, 0.9 * t) - lerp(L0, CERCA, t); // se levanta hasta la mano de más arriba
   const vt = clamp((meta - H.y) * 9, -2.6, 2.35) + vm.y, dvy = G * dt + clamp((vt - v.y) * 0.3, -G * dt, 0.5), fr = dt * (0.9 + 3 * t), cola = (dot(A, lat) - dot(H, lat)) * 5 * t;
-  const dl = costado * 7 * dt + clamp((cola - dot(sub(v, vm), lat)) * 0.14 * t, -0.3, 0.3), hondo = (pa.x - A.x) * n.x + (pa.z - A.z) * n.z, vn = dot(sub(v, vm), n), dn = hacia < -0.25 ? 7 * dt : clamp((clamp((0.31 - hondo) * 7, -1.2, 1.6) - vn) * (hondo < 0.31 ? 0.16 : 0.1 * t), -0.25, 0.3); // apenas separado de la pared: que entren las piernas
+  const dl = costado * 7 * dt + clamp((cola - dot(sub(v, vm), lat)) * 0.14 * t, -0.3, 0.3), hondo = (pa.x - A.x) * n.x + (pa.z - A.z) * n.z, vn = dot(sub(v, vm), n), dn = hacia < -0.25 ? 3 * dt : clamp((clamp((0.31 - hondo) * 7, -1.2, 1.6) - vn) * (hondo < 0.31 ? 0.16 : 0.1 * t), -0.25, 0.3); // apenas separado de la pared: que entren las piernas
   g.empuja(V(lat.x * dl + n.x * dn - (v.x - vm.x) * fr, t > 0.02 ? dvy : 0, lat.z * dl + n.z * dn - (v.z - vm.z) * fr));
   if (amarra(g, A, g.hombroMedio(s), L0, vm) > 1.25) { g.sueltaManos(0.4); return false; }
   // el torso cuelga de las manos: se inclina para el lado del que lo sostienen
   const fw = fwdOf(g.yaw), ax = A.x - pa.x, az = A.z - pa.z, alto = Math.max(0.35, A.y - pa.y); tr.f = lerp(tr.f, clamp((ax * fw.x + az * fw.z) / alto, -0.5, 0.5) * (1 - 0.6 * t), 0.12); tr.l = lerp(tr.l, clamp((ax * -fw.z + az * fw.x) / alto, -0.6, 0.6), 0.12);
 
-  const viaja = m.some((x) => x.en.v < 1), hombro = (l) => g.hombro(l), falta = A.y - g.hombroMedio(s).y;
-  if (!viaja && s.every((x) => x.en.borde) && ((hacia > 0.25 && falta < 0.26) || (jala > 0.9 && falta < 0.16))) { g.sube = { t: 0, y: A.y, n, A, u: 0 }; return empujaArriba(g, dt); } // borde a la altura del pecho: arriba
-  if (!viaja && tr.paso <= 0 && hacia > 0.25 && m.length === 2) { // mano sobre mano: la de abajo suelta, viaja y se vuelve a pegar
-    const [a, b] = puntoMuro(m[0].en).y > puntoMuro(m[1].en).y ? [m[0], m[1]] : [m[1], m[0]], ya = puntoMuro(a.en).y, yb = puntoMuro(b.en).y;
-    if (a.en.borde !== b.en.borde || falta < 0.2) {
-      const x = a.en.borde && b.en.borde ? null : a.en.borde ? b : b.en.borde ? a : b, h = x && hombro(x.lado), ap = x && buscaApoyo(g, V(h.x, Math.max(h.y, ya - 0.3), h.z), x.lado, 0.16, 0.55, mul(n, -1));
-      if (ap && (ap.borde ? !x.en.borde : ap.p.y > yb + 0.12)) { ponMano(g, x, ap, 0.24); tr.paso = 0.26; } else tr.paso = 0.12;
-    }
-  } else if (!viaja && tr.paso <= 0 && jala > 0.2 && m.some((x) => !x.en.borde)) { // tirando con la mirada: si quedó un borde al alcance, la mano se pasa ahí
-    const x = m.find((q) => !q.en.borde), h = hombro(x.lado), ap = buscaApoyo(g, h, x.lado, 0.1, 0.55, mul(n, -1)); tr.paso = 0.12; if (ap && ap.borde) ponMano(g, x, ap, 0.2);
-  } else if (!viaja && tr.paso <= 0 && Math.abs(costado) > 0.35 && Math.abs(hacia) < 0.7) costea(g, m, n, lat, Math.sign(costado), tr);
+  const quieta = m.length === 2 && m.every((x) => x.en.v >= 1), bordes = quieta && m.every((x) => x.en.borde), falta = tope - g.hombroMedio(s).y;
+  if (bordes && ((hacia > 0.25 && falta < 0.26) || (jala > 0.9 && falta < 0.16))) { g.sube = { t: 0, y: A.y, n, A, u: 0 }; return empujaArriba(g, dt); } // las dos en el borde, a la altura del pecho: arriba
+  // ¿cuál va ahora? La que quedó más abajo, cuando el cuerpo ya subió
+  tr.toca = !quieta || bordes || falta > 0.2 ? -1 : m[0].en.borde !== m[1].en.borde ? (m[0].en.borde ? m[1] : m[0]).lado : puntoMuro(m[1].en).y < puntoMuro(m[0].en).y - 0.03 ? m[1].lado : m[0].lado;
   g.yaw += clamp(angDiff(g.yaw, Math.atan2(-n.x, -n.z)), -6 * dt, 6 * dt); g.enPiso = false; g.caidaV = 0; g.camina = 0;
   return true;
 }

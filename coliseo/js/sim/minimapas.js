@@ -6,46 +6,46 @@ const nada = { pinchos: [], catapultas: [], sogas: [], cosas: [], armas: [] };
 const AB = (s) => (s > 0 ? 'A' : 'B');
 const lado = (s, u, d) => (s === 0 ? [u, d] : s === 1 ? [d, -u] : s === 2 ? [-u, -d] : [-d, u]); // la misma cornisa, girada un cuarto de vuelta
 
-// ---- La Subida: diez cornisas en caracol, la lava que viene de abajo y una campana en la punta
+// ---- La Subida: cuatro paredones en caracol que se suben mano por mano, la lava que viene de abajo y una campana en la punta
 const subida = (() => {
-  const C = 2.4, F = 4.1, PASO = 1.95, N = 10, H = PASO * N + 1.8, piezas = [bloque(0, 0, C, C, -0.4, H, 'piedra')], nodos = {}, lados = [], medio = (C + F) / 2;
+  const C = 2.4, F = 4.1, PASO = 4.6, N = 4, H = PASO * N + 2.4, piezas = [bloque(0, 0, C, C, -0.4, H, 'piedra')], nodos = {}, lados = [], medio = (C + F) / 2;
   for (let k = 1; k <= N; k++) {
     const s = (k - 1) % 4, y = k * PASO, a = lado(s, -C, C), b = lado(s, F, F), x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
-    piezas.push(bloque((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, k === 1 ? -0.4 : y - 0.8, y, k % 2 ? 'piedra2' : 'marmol'));
+    piezas.push(bloque((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, k === 1 ? -0.4 : y - PASO, y, k % 2 ? 'piedra2' : 'marmol'));
     for (const [n, u] of [['a', -1.6], ['m', 0.7], ['c', 3.25]]) { const p = lado(s, u, medio); nodos[n + k] = [p[0], y, p[1]]; }
     lados.push(`a${k}-m${k}`, `m${k}-c${k}`); if (k > 1) lados.push(`c${k - 1}>a${k}`);
   }
   ronda(8, 7.6).forEach((p, k) => { nodos['g' + k] = [p.x, 0, p.z]; lados.push(`g${k}-g${(k + 1) % 8}`); });
   nodos.b = [0.7, 0, 5.4]; nodos.t = [1.5, H, -0.4]; nodos.fin = [0, H, 0]; lados.push('g0-b', 'g1-b', 'b>m1', `m${N}>t`, 't-fin');
-  // cada soga cuelga de una viga y se saltea cuatro cornisas
-  const sogas = [[0, 12.4, 5.3, 9.9], [5.3, 14.3, 0, 9.6], [0, 8.6, -5.3, 7.9], [-5.3, 18.2, 0, 9.7], [2.6, 20.1, 5.3, 9.6], [0, 16.4, -5.3, 9.6]];
-  piezas.push(viga(0, C, 0, 5.5, 12.4), viga(C, 0, 5.5, 0, 14.3), viga(0, -C, 0, -5.5, 8.6), viga(-C, 0, -5.5, 0, 18.2), viga(2.2, C, 2.6, 5.5, 20.1), viga(0, -C, 0, -5.5, 16.4));
+  // sogas: una sale del piso y se saltea dos paredones; las otras son el atajo de los de más arriba
+  const sogas = [[5.3, 12.2, 0, 11], [2.6, 16.8, -5.2, 6.7], [-5.2, 20.6, -2.6, 5.9]];
+  piezas.push(viga(C, 0, 5.5, 0, 12.2), viga(2.2, -C, 2.6, -5.4, 16.8), viga(-C, -2.2, -5.4, -2.6, 20.6));
   for (const [x, z, h] of [[9.6, 8.2, 1.4], [-9.8, 8, 0.8], [-9.6, -8.2, 1.6], [9.8, -8, 0.7]]) piezas.push(cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol'));
   return {
     ...nada, id: 'subida', nombre: 'La Subida', corto: 'La Subida', muro: 19.6, modo: 'subida', objetivo: 'La lava sube. Tocá la campana de la punta antes que nadie',
     radio: 15, piso: 0, muere: -4, alto: H, piezas, sogas, vigas: true, reparto: 'ronda', lejos: true,
     nucleo: C, paso: PASO, campana: V(0, H, 0), lava: { desde: 4, vel: 0.2, sigue: 0.13, a: 3, max: 1 },
-    catapultas: [{ p: V(11, 0, 2.2), a: V(3.3, PASO * 2 + 0.6, -0.6) }, { p: V(-11, 0, -2.2), a: V(-3.3, PASO * 4 + 0.6, 0.6) }],
-    salidas: ronda(6, 9.4, 0.26), cosas: [['barril', 6.4, 0, 9.6], ['barril', -6.4, 0, -9.6], ['anfora', 3.2, PASO * 2, -2.6], ['anfora', -2.9, PASO * 3, -3.3], ['barril', -3.3, PASO * 4, 2.6], ['anfora', 3, PASO * 5, 3.3], ['barril', 3.3, PASO * 6, -2.6]],
+    catapultas: [{ p: V(11, 0, 2.2), a: V(3.4, PASO + 0.6, 3.3) }, { p: V(-8.2, 0, 7.4), a: V(-0.9, PASO + 0.6, 3.3) }],
+    salidas: ronda(6, 9.4, 0.26), cosas: [['barril', 6.4, 0, 9.6], ['barril', -6.4, 0, -9.6], ['anfora', 3.2, PASO * 2, -2.6], ['anfora', -2.9, PASO * 3, -3.3], ['barril', -3.3, PASO * 4, 2.6]],
     ruta: { nodos, lados },
   };
 })();
 
-// ---- La Muralla: seis escalones de casi dos metros y barriles que caen desde arriba
+// ---- La Muralla: dos paredones de más de cinco metros, para subir mano por mano, y barriles que caen desde arriba
 const muralla = (() => {
-  const PASO = 1.9, N = 6, F = 1.3, W = 7, H = PASO * N, zf = (k) => 1.4 - F * (k - 1), piezas = [], nodos = {}, lados = [], cols = [-5.2, -1.75, 1.75, 5.2];
+  const PASO = 5.6, N = 2, F = 3.6, W = 7, H = PASO * N, zf = (k) => 1.4 - F * (k - 1), piezas = [], nodos = {}, lados = [], cols = [-5.2, -1.75, 1.75, 5.2];
   for (let k = 1; k <= N; k++) piezas.push(bloque(0, (zf(k) - 10) / 2, W, (zf(k) + 10) / 2, k === 1 ? -0.4 : PASO * (k - 1), PASO * k, k % 2 ? 'piedra' : 'piedra2'));
   cols.forEach((x, c) => { for (let k = 0; k <= N; k++) { nodos[`p${c}${k}`] = [x, PASO * k, k ? zf(k) - 0.65 : 2.8]; if (k) lados.push(`p${c}${k - 1}>p${c}${k}`); } if (c) lados.push(`p${c - 1}0-p${c}0`, `p${c - 1}${N}-p${c}${N}`); });
   nodos.x = [0, H, -7]; for (const c of [0, 1, 2, 3]) lados.push(`p${c}${N}-x`);
   // almenas arriba, y las vigas de las sogas
   for (const x of [-6.6, -3.45, 0, 3.45, 6.6]) piezas.push(bloque(x, zf(N) - 0.2, 0.4, 0.2, H, H + 0.55, 'piedra2'));
-  const sogas = [-1, 1].map((s) => [s * 3.45, H + 1.9, zf(N) + 1.95, 5.2]);
+  const sogas = [-1, 1].map((s) => [s * 3.45, H + 1.9, zf(N) + 1.95, 7]);
   for (const s of [-1, 1]) piezas.push(caja(s * 3.45, H + 0.95, zf(N) - 0.6, 0.12, 1, 0.12, 'madera'), viga(s * 3.45, zf(N) - 0.8, s * 3.45, zf(N) + 2.1, H + 1.9));
   for (const [x, z, h] of [[9.6, 5, 1.6], [-9.6, 5, 1.1]]) piezas.push(cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol'));
   return {
-    ...nada, id: 'muralla', nombre: 'La Muralla', corto: 'La Muralla', modo: 'muralla', objetivo: 'Trepá, tocá la campana y volvé a empezar. ¡Ojo con los barriles!',
+    ...nada, id: 'muralla', nombre: 'La Muralla', corto: 'La Muralla', modo: 'muralla', objetivo: 'Trepá mano por mano, tocá la campana y volvé a empezar. ¡Ojo con los barriles!',
     radio: 14, piso: 0, muere: -4, alto: H, piezas, sogas, vigas: true, reparto: 'fila', ancho: W, paso: PASO, campana: V(0, H, -7.2), toneles: { y: H + 0.5, z: zf(N) - 1.1, vel: 2.9 }, frente: zf,
-    pinchos: [[0, 2], [-3.45, 1], [3.45, 1], [-6.35, 3], [0, 4], [6.35, 3], [-3.45, 5], [3.45, 5]].map(([x, k], i) => ({ p: V(x, PASO * k, zf(k) - 0.65), r: 0.6, fase: i * 1.3 })),
+    pinchos: [[-3.45, 1], [0, 1], [3.45, 1], [-6.4, 1], [6.4, 1]].map(([x, k], i) => ({ p: V(x, PASO * k, zf(k) - 0.65), r: 0.6, fase: i * 1.3 })),
     salidas: [-1.3, 1.3, -3.9, 3.9, -6.5, 6.5].map((x) => V(x, 0, 6.4)), ruta: { nodos, lados },
   };
 })();

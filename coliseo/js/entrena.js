@@ -13,7 +13,7 @@ const PASOS = [
   ['Agarrá un arma y pegale', `${k('F')} cerca de un arma, clic derecho para pegar`, { ev: (e, yo) => e.k === 'armazo' && e.a === yo }],
   ['Saltá el tronco', `Parate en la franja roja y dale a ${k('Espacio')} justo cuando llega`, { tronco: true, ev: (e, yo) => e.k === 'saltaTronco' && e.b === yo }],
   ['Trepá al segundo piso', `Subí la escalera, saltá contra la pared con <b>los dos clics</b> apretados, y ${k('W')} o mirá para abajo`, { cuadro: (s, f, g) => g.y > N.N2 + 0.6 && Math.max(Math.abs(g.x), Math.abs(g.z)) < N.R2 + 0.3 }],
-  ['Colgate de una soga y trepala', `Saltá con <b>los dos clics</b> apretados. Después mirá para arriba y ${k('W')}`, { cuadro: (s, f, g) => { if (!(g.pf & PF.soga)) { s.y = null; return false; } s.y = Math.min(s.y ?? g.y, g.y); return g.y > s.y + 1.3; } }],
+  ['Colgate de una soga y trepala', `Saltá con <b>los dos clics</b> apretados. Mirá para arriba, mantené ${k('W')}, y subí mano por mano: soltá un clic, volvé a apretarlo, y después el otro`, { cuadro: (s, f, g) => { if (!(g.pf & PF.soga)) { s.y = null; return false; } s.y = Math.min(s.y ?? g.y, g.y); return g.y > s.y + 1.3; } }],
   ['Hamacate y saltá', `Mirá derecho, ${k('W')} y ${k('S')} para tomar envión, y ${k('Espacio')} para salir volando`, { cuadro: (s, f, g) => { if (g.pf & PF.soga) s.c = f.t; else if (s.c && f.t - s.c < 0.4 && s.x != null && f.t > s.t0 && Math.hypot(g.x - s.x, g.z - s.z) / (f.t - s.t0) > 2) return true; s.x = g.x; s.z = g.z; s.t0 = f.t; return false; } }],
   ['Ponete la corona', 'Está arriba de todo. Trepá, o volá en una catapulta', { ev: (e, yo) => e.k === 'corona' && e.a === yo }],
 ];

@@ -32,7 +32,7 @@ export function puestos(j) {
 
 // hasta cuánto se juega: partida larga, corta, y una sola vuelta adentro del torneo. El tiempo solo corre en los que van por puntos
 const M = (l, c, t, tl = 240, tc = 180, tt = 100) => ({ largo: { meta: l, tiempo: tl }, corto: { meta: c, tiempo: tc }, torneo: { meta: t, tiempo: tt } });
-export const METAS = { torre: M(20, 12, 8, 300, 240, 110), foso: M(3, 2, 1), subida: M(3, 2, 1), muralla: M(6, 4, 3, 240, 180, 110), lianas: M(3, 2, 1), botin: M(4, 3, 2, 300, 200, 120), papa: M(2, 1, 1) };
+export const METAS = { torre: M(20, 12, 8, 300, 240, 110), foso: M(3, 2, 1), subida: M(3, 2, 1), muralla: M(5, 3, 2, 260, 190, 120), lianas: M(3, 2, 1), botin: M(4, 3, 2, 300, 200, 120), papa: M(2, 1, 1) };
 
 export const MODOS = {
   corona: { reglas: porTiempo },

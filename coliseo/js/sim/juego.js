@@ -2,7 +2,7 @@
 import { V, Q, add, sub, mul, mad, len, lenH, dist, distH, norm, clamp, lerp, fwdOf, qrot, qy, qx, qmul, rng } from './math.js';
 import { Gladiador, G, ALTO, B, grupo, P, N_PARTES, RAYO_MUNDO } from './gladiador.js';
 import { MAPAS, ARMAS, TIPOS_ARMA, COSAS, salidaDe } from './mapas.js';
-import { piensa } from './bots.js';
+import { piensa, alterna } from './bots.js';
 import { reparteAzotes, pasoAzotes, charco, quema, pisotea, favorA, bebe } from './azotes.js';
 import { nuevasSogas, pasoSogas } from './sogas.js';
 import { MODOS } from './modos.js';
@@ -257,7 +257,7 @@ export class Juego {
     } else if (this.fase === 'juego') this.jugado += dt;
     else if (this.fase === 'finRonda' && this.faseT <= 0) { this.ronda++; this.reparte(); }
 
-    for (const g of this.g) if (g.bot && !g.eliminado) piensa(this, g, dt);
+    for (const g of this.g) if (g.bot && !g.eliminado) { piensa(this, g, dt); alterna(g, dt, [0.42, 0.2, 0.08][g.nivel] ?? 0.2); }
     this.trampas(dt); this.modo.paso?.(this, dt); pasoSogas(this, dt);
     for (const g of this.g) g.paso(dt);
     for (const c of this.cosas) if (c.b && !c.enMano) c.vAntes = c.b.linvel();

@@ -17,6 +17,15 @@ export function pasea(g, dt, torpe = 0) {
   if (torpe && m > 0.6 && g.enPiso && (b.tTorpe = (b.tTorpe ?? 3) - dt) <= 0) { b.tTorpe = (2 + az() * 4) / (torpe * 3 + 0.1); g.bal.vl += (az() < 0.5 ? -1 : 1) * (2 + az() * 3.2); g.bal.vf += az() * 2; }
 }
 
+// trepar mano por mano, apretando los clics como cualquiera: suelta la de abajo, vuelve a apretar y se agarra más arriba. Lo usan los bots y las pruebas
+export function alterna(g, dt, ritmo = 0.12) {
+  const e = g.in, q = g.mm ||= { l: -1, t: 0, esp: 0 }, tr = g.trepa, K = ['L', 'R'];
+  if (q.l >= 0) { const l = q.l; if (!e[K[1 - l]] || !tr) { q.l = -1; if (tr || e[K[1 - l]]) e[K[l]] = true; return; } if ((q.t -= dt) > 0) { e[K[l]] = false; return; } e[K[l]] = true; q.l = -1; q.esp = ritmo; return; }
+  if (!tr || g.sube || !e.L || !e.R || !g.manos.every((m) => m.en && (m.en.v ?? 1) >= 1)) return;
+  const fw = fwdOf(e.yaw), sube = tr.soga ? e.pitch > 0.2 && e.mx * fw.x + e.mz * fw.z > 0.3 : -(e.mx * tr.n.x + e.mz * tr.n.z) > 0.25;
+  if (!sube || !(tr.toca >= 0) || (q.esp -= dt) > 0) return; q.l = tr.toca; q.t = 0.07; e[K[q.l]] = false;
+}
+
 function grafo(m) {
   if (m.grafo) return m.grafo;
   const n = m.ruta.nodos, k = Object.keys(n), g = { k, p: {}, v: {} };
