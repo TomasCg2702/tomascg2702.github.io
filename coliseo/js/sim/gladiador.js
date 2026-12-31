@@ -617,7 +617,7 @@ export class Gladiador {
       return;
     }
     // 2) cosas
-    let cosa = null; md = 1.15;
+    let cosa = null; md = 1.32;
     for (const c of j.cosas) {
       if (!c.b || c.enMano || c.cargada || c.tipo === 'arma' || c.tipo === 'vino') continue;
       const p = c.b.translation(), v = sub(p, h), d = len(v) - c.radio;
@@ -627,6 +627,7 @@ export class Gladiador {
     if (cosa && !conArma) {
       // la palma va al costado que le toca
       const p = cosa.b.translation(), f = fwdOf(this.in.yaw), s = (m.lado ? -1 : 1) * cosa.radio * 0.72, q = V(p.x + f.z * s - f.x * cosa.radio * 0.4, p.y, p.z - f.x * s - f.z * cosa.radio * 0.4); m.busca = q;
+      if (this.enPiso && !this.trepa && Math.abs(this.in.mx) + Math.abs(this.in.mz) < 0.2) { const lejos = distH(h, p) - cosa.radio - 0.35; if (lejos > 0) this.empuja(mul(f, Math.min(0.32, lejos * 1.6))); } // si no llega, da medio paso
       if (dist(puño, q) < 0.26 || (m.t > 0.3 && dist(puño, p) < cosa.radio + 0.45)) { m.en = { cosa, local: qrot(qinv(cosa.b.rotation()), clampLen(sub(puño, p), cosa.radio)), t: 0 }; j.ev('agarra', puño, { a: this.i, b: -1 }); }
       return;
     }

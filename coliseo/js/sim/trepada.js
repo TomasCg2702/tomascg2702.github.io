@@ -89,6 +89,8 @@ export function escalar(g, dt) {
   const pisa = g.piso && g.saltoT <= 0 && g.piso.d < ALTO + (g.trepa ? 0 : 0.07), enPiso = s.every((x) => x.en.piso);
   if (pisa && (enPiso || (hacia <= 0.25 && jala < 0.05))) {
     if ((enPiso ? Math.hypot(e.mx, e.mz) > 0.3 : hacia < -0.25) && (g.tiraT = (g.tiraT || 0) + dt) > 0.22) { g.tiraT = 0; g.sueltaManos(0.35); return descansa(); } if (hacia >= -0.25 && !enPiso) g.tiraT = 0;
+    const q = g.manosPie ||= { paso: 0 }; q.paso = Math.max(0, q.paso - dt); // caminando de costado, las manos acompañan por el borde
+    if (!enPiso && q.paso <= 0 && Math.abs(costado) > 0.35 && m.length === 2 && m.every((x) => x.en.v >= 1)) costea(g, m, n, lat, Math.sign(costado), q);
     amarra(g, A, H, L0 + 0.06, vm); return descansa();
   }
   if (!g.trepa || g.trepa.soga) { g.trepa = { n, t: 0, paso: 0, tira: clamp(1 - (A.y - H.y) / L0, 0, 0.8), f: 0, l: 0 }; g.golpe = null; }
