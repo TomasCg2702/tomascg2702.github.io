@@ -633,7 +633,7 @@ export class Gladiador {
       return;
     }
     // 3) sogas
-    const enS = !!this.trepa?.soga, so = this.trepa && !enS ? null : buscaSoga(this, h, enS ? 0.5 : clamp(Math.sin(this.elev) * 0.6, this.enPiso ? -0.1 : 0.12, 0.56) + (m.lado ? 0.12 : 0));
+    const enS = !!this.trepa?.soga, so = this.trepa && !enS ? null : buscaSoga(this, h, enS ? 0.54 : clamp(Math.sin(this.elev) * 0.6, this.enPiso ? -0.1 : 0.12, 0.56) + (m.lado ? 0.12 : 0));
     if (enS) { if (so && so.k === this.trepa.k) { m.en = { soga: so.k, s: so.s, sv: so.s + 0.3, t: 0 }; j.ev('manotazo', so.p, { a: this.i }); } return; } // colgado, la mano libre va más arriba
     if (so) { m.busca = so.p; if (dist(puño, so.p) < 0.3 || m.t > 0.18) { m.en = { soga: so.k, s: so.s, t: 0 }; j.ev('agarra', so.p, { a: this.i, b: -1 }); } return; }
     // 4) paredes, bordes, vigas, el piso: lo que toque
@@ -821,7 +821,7 @@ export class Gladiador {
     }
     if (su) { const u = smooth((su.u - (l ? 0.34 : 0.6)) / 0.42); a = lerp(0.15, l ? 1.35 : 0.95, u); r = lerp(0.4, l ? 2.05 : 1.6, u); k = 0.22; ri = 11; }
     else if (tr) { const m = this.manos[l], sube = m.en && m.en.v < 1 && tr.tira > 0.5 ? Math.sin(m.en.v * Math.PI) : 0, q = tr.tira; // contra la pared las rodillas van para afuera, como una rana
-      a = 0.02 + 0.1 * q; ab = 0.1 + 0.16 * q + 0.62 * sube; r = 0.2 + 0.4 * q + 0.85 * sube + (l ? 0.12 : 0); rod = mad(fw, de, s * (0.5 * q + 1.6 * sube)); }
+      const x = q * (0.5 + 0.5 * (l ? -1 : 1) * (tr.x || 0)); a = 0.04 + 0.08 * q + 0.5 * x; ab = 0.1 + 0.1 * q + 0.42 * x + 0.2 * sube; r = 0.16 + 0.2 * q + 1.15 * x + 0.2 * sube; rod = mad(fw, de, s * (0.4 * q + 1.3 * x + sube)); }
     else { const sa = clamp(vy / 5, -1, 1), enc = 0.5 + 0.5 * sa; a = 0.1 + 0.42 * enc + (l ? 0.16 : -0.1); r = 0.28 + 0.75 * enc + (l ? 0.2 : 0); k = 0.16; ri = 10; }
     let px = pen.x, pz = pen.z; const ad = px * fw.x + pz * fw.z; if (tr && !su && ad > 0.12) { px -= fw.x * (ad - 0.12); pz -= fw.z * (ad - 0.12); } // contra la pared no hay lugar para hamacarse
     const d = norm(add(V(px, -Math.cos(a), pz), add(mul(fw, Math.sin(a)), mul(de, s * ab)))), q = limb(d, rod);
@@ -894,6 +894,7 @@ export class Gladiador {
       this.alcanza(l, q, (m.busca ? 0.45 : 0.28) * f, add(mul(de, s * 0.5), V(0, -0.4, 0)), m.busca ? 0.3 : 0.08);
       return;
     }
+    if (this.trepa && !this.sube && !m.en && (this.trepa.soga ? this.in.pitch > 0.2 : this.trepa.tira > 0.5)) { this.alcanza(l, add(hom, add(mul(fw, 0.16), V(0, 0.58, 0))), 0.42 * f, add(mul(de, s * 0.6), V(0, -0.2, 0)), 0.3); return; } // colgado de la otra: se estira para arriba
     if (this.sube) { this.alcanza(l, V(hom.x + fw.x * 0.2, this.sube.y + 0.05, hom.z + fw.z * 0.2), 0.4 * f, arriba); return; }
     if (aire && this.caidaV < -8) { this.alcanza(l, add(hom, add(mul(de, s * 0.34), add(V(0, 0.42 + Math.sin(t * 7 + l * 2) * 0.1, 0), mul(fw, Math.cos(t * 6 + l * 3) * 0.12)))), 0.16 * f, arriba); return; } // cae de muy alto: los brazos quedan arriba
     if (this.apuntaT > 0 || g || (l === 1 && this.arma)) { this.guardia(l, f, c); return; }

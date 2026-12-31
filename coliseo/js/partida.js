@@ -11,7 +11,7 @@ import { Directo } from './red/directo.js';
 import { Latido } from './red/latido.js';
 import { aBase64, deBase64, nuevoId } from './red/codigos.js';
 
-export const VERSION = 4, LUGARES = 6;
+export const VERSION = 5, LUGARES = 6;
 export const COLORES = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24], EQUIPOS = [0xd8342c, 0x2f6fe0];
 const BOTS = ['Brutus', 'Maximus', 'Cátulo', 'Flavio', 'Nerón', 'Gluteus', 'Craso', 'Tiberio', 'Panzus', 'Espartaco', 'Domicio', 'Rufo'];
 const SIN_SENAL = 2600, PASO = 1 / 60;

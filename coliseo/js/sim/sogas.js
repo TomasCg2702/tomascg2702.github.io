@@ -35,7 +35,7 @@ export function enSoga(g, m, dt) {
     const L = g.trepa.L, vt = mad(v, S.u, -dot(v, S.u)); S.w = add(mul(S.w, 0.35), mul(vt, 0.9 / L)); // el envión que traía pasa a la soga
   }
   const tr = g.trepa; tr.t += dt; for (const x of m) { x.en.t += dt; const q = x.en.sv ?? x.en.s; x.en.sv = q + clamp(x.en.s - q, -4.2 * dt, 4.2 * dt); }
-  g.agarre -= dt * (m.length === 1 ? 9 : 4.5) * (g.corona ? 1.2 : 1);
+  g.agarre -= dt * (m.length === 1 ? 6 : 3) * (g.corona ? 1.2 : 1);
   if (g.agarre <= 0) { g.agarre = 12; g.sueltaManos(1.1); j.ev('resbala', pa, { b: g.i }); return false; }
   if (e.salto !== an.salto || e.planchazo !== an.planchazo) {
     g.sueltaManos(0.45); g.empuja(V(e.mx * 2.2, Math.max(4.6 - Math.max(0, v.y) * 0.4, 2.4), e.mz * 2.2)); g.saltoT = 0.25; j.ev('salta', g.pies(), { b: g.i }); return true;
@@ -45,8 +45,8 @@ export function enSoga(g, m, dt) {
   if (sube) {
     if (sube < 0) for (const x of m) x.en.s = Math.min(S.l - 0.06, x.en.s + 2.6 * dt);
   } else if (Math.hypot(e.mx, e.mz) > 0.2) { const f = V(e.mx, 0, e.mz), favor = dot(S.w, f) >= -0.02; S.f = add(S.f, mul(f, favor ? 6.4 : 2.2)); }
-  const alta = Math.min(...m.map((x) => x.en.s)), medio = m.reduce((n, x) => n + x.en.s, 0) / m.length, meta = sube > 0 ? alta + 0.5 : medio + 0.74;
-  tr.L = clamp(tr.L + clamp(meta - tr.L, -2.2 * dt, (sube < 0 ? 3 : 1.6) * dt), alta + 0.45, alta + 1.5); tr.off = tr.L - alta; tr.toca = m.length === 2 && tr.L - alta < 0.62 && alta > ARRIBA + 0.05 ? (m[1].en.s > m[0].en.s + 0.03 ? m[1] : m[0]).lado : -1;
+  const alta = Math.min(...m.map((x) => x.en.s)), medio = m.reduce((n, x) => n + x.en.s, 0) / m.length, meta = sube > 0 ? alta + (m.length === 1 ? 0.48 : 0.7) : medio + 0.8;
+  tr.L = clamp(tr.L + clamp(meta - tr.L, -1.75 * dt, (sube < 0 ? 3 : 1.6) * dt), alta + 0.45, alta + 1.5); tr.off = tr.L - alta; tr.toca = m.length === 2 && tr.L - alta < 0.82 && alta > ARRIBA + 0.05 ? (m[1].en.s > m[0].en.s + 0.03 ? m[1] : m[0]).lado : -1;
   const L = tr.L; S.n++; S.L = Math.max(S.L, L); S.s = Math.max(S.s, medio);
   const q = puntoSoga(S, L), d = sub(q, pa), vq = add(clampLen(mul(d, 9), 4.5), mul(S.w, L));
   g.empuja(V((vq.x - v.x) * 0.38, (vq.y - v.y) * 0.38 + G * dt, (vq.z - v.z) * 0.38));

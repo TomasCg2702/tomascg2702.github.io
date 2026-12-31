@@ -53,7 +53,7 @@ for (const [nom, x, y, z, sube] of [['borde de 1.9 m', 0.8, 1.2, 4.9, 3.1], ['la
 }
 { // colgarse y cansarse
   const j = arma('muralla', 1, [[0.6, 0, 2.1, Math.PI]], { solo: true }); const g = j.g[0]; j.tTonel = 99; j.pinchos.length = 0; g.fijo = true; g.in.pitch = 0.3; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.15); toca(g, 'salto'); j.corre(0.9); pie(g).mz = 0; g.in.pitch = 0;
-  j.corre(1.5); const y = g.pos(0).y; j.corre(1); ok('se queda colgado sin moverse', !!g.trepa && Math.abs(g.pos(0).y - y) < 0.05, (g.pos(0).y - y).toFixed(2)); j.corre(25); ok('se cansa y cae', j.hubo('resbala') > 0);
+  j.corre(1.5); const y = g.pos(0).y; j.corre(1); ok('se queda colgado sin moverse', !!g.trepa && Math.abs(g.pos(0).y - y) < 0.05, (g.pos(0).y - y).toFixed(2)); j.corre(30); ok('se cansa y cae', j.hubo('resbala') > 0);
 }
 { // piñas
   const j = arma('torre', 2, [[10, 0, 10, 0], [10, 0, 11.1, Math.PI]]); const [a, b] = j.g; const v0 = b.vida;
@@ -118,13 +118,16 @@ const mano = (j, g, l, s = 0.42) => { const K = l ? 'R' : 'L'; g.in[K] = false; 
 { // de costado por el borde, mano por mano
   const j = arma('torre', 1, [[0.8, 1.2, 4.6, Math.PI]], { solo: true }); const g = j.g[0]; j.pinchos.length = 0; pie(g).mz = -1; j.corre(0.4); pie(g).mz = 0; g.in.L = g.in.R = true; toca(g, 'salto'); j.corre(0.35); g.fijo = true; g.in.pitch = -0.1; j.corre(0.3); const x = g.pos(0).x, h = !!g.trepa; pie(g).mx = 1; for (let k = 0; k < 3; k++) { mano(j, g, 1, 0.3); mano(j, g, 0, 0.3); } ok('por el borde va de costado, mano por mano', h && !!g.trepa && g.pos(0).x - x > 0.7, (g.pos(0).x - x).toFixed(2) + ' m'); const x2 = g.pos(0).x; pie(g).mx = -1; for (let k = 0; k < 3; k++) { mano(j, g, 0, 0.3); mano(j, g, 1, 0.3); } ok('y vuelve', !!g.trepa && x2 - g.pos(0).x > 0.7, (g.pos(0).x - x2).toFixed(2) + ' m');
 }
+{ // trepando, con la mano libre se puede agarrar al que está al lado
+  const j = arma('muralla', 2, [[0.6, 0, 2.1, Math.PI], [0.75, 0, 1.95, Math.PI]], { solo: true }), [g, o] = j.g; j.pinchos.length = 0; j.tTonel = 99; g.fijo = o.fijo = true; for (const q of [g, o]) { q.in.pitch = 0.3; pie(q).mz = -1; q.in.L = q.in.R = true; } j.corre(0.1); g.reinicia(V(0.6, 0, 2.1), Math.PI); g.in.yaw = Math.PI; g.in.L = g.in.R = false; j.corre(0.1); toca(g, 'salto'); j.corre(0.15); g.in.L = true; j.corre(0.4); const tr = !!g.trepa; const m = g.manos[1]; g.in.R = true; m.en = { g: o, k: 1, local: V(), t: 0 }; o.sujetan++; j.corre(0.6); ok('trepando y agarrado de un rival no se rompe nada', tr && Number.isFinite(g.pos(0).y));
+}
 { // la pared lisa se sube solo alternando las manos
   const pared = () => { const j = arma('muralla', 1, [[0.6, 0, 2.1, Math.PI]], { solo: true }), g = j.g[0]; j.pinchos.length = 0; j.tTonel = 99; g.fijo = true; g.in.pitch = 0.3; g.in.L = g.in.R = true; pie(g).mz = -1; j.corre(0.15); toca(g, 'salto'); j.corre(0.8); return [j, g]; };
   let [j, g] = pared(); let y = g.pos(0).y; j.corre(3); ok('apretando W sola no se sube', !!g.trepa && g.pos(0).y - y < 0.25, '+' + (g.pos(0).y - y).toFixed(2) + ' m');
   [j, g] = pared(); y = g.pos(0).y; mano(j, g, 0); mano(j, g, 1); mano(j, g, 0); ok('tres manos seguidas suben más de un metro', !!g.trepa && g.pos(0).y - y > 1, '+' + (g.pos(0).y - y).toFixed(2) + ' m');
   for (let k = 0; k < 14 && !j.hubo('subio'); k++) mano(j, g, k % 2 ? 0 : 1); j.corre(0.8); ok('y llegan arriba del paredón', g.pies().y > 5.5, g.pies().y.toFixed(2));
   [j, g] = pared(); for (let k = 0; k < 3; k++) mano(j, g, k % 2); y = g.pos(0).y; pie(g).mz = 0; g.in.pitch = 0.7; j.corre(0.5); const y1 = g.pos(0).y; for (let k = 0; k < 2; k++) mano(j, g, k % 2); ok('sin hacer fuerza las manos no ganan altura', g.pos(0).y < y + 0.1, (g.pos(0).y - y).toFixed(2) + ' m'); void y1;
-  [j, g] = pared(); for (let k = 0; k < 3; k++) mano(j, g, k % 2); y = g.pos(0).y; pie(g).mz = 1; for (let k = 0; k < 3; k++) mano(j, g, k % 2 ? 0 : 1); ok('con S baja mano por mano', !!g.trepa && g.pos(0).y < y - 0.6, (g.pos(0).y - y).toFixed(2) + ' m');
+  [j, g] = pared(); for (let k = 0; k < 3; k++) mano(j, g, k % 2); y = g.pos(0).y; pie(g).mz = 1; for (let k = 0; k < 2; k++) mano(j, g, k % 2 ? 0 : 1); ok('con S baja mano por mano', !!g.trepa && g.pos(0).y < y - 0.5, (g.pos(0).y - y).toFixed(2) + ' m');
   [j, g] = pared(); g.in.L = g.in.R = false; j.corre(0.6); ok('soltando las dos se cae', !g.trepa && g.pies().y < 0.4, g.pies().y.toFixed(2));
 }
 { // agarrar con peso: una mano arrastra, dos levantan, y de una sola mano también se cuelga
