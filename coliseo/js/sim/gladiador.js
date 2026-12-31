@@ -321,6 +321,11 @@ export class Gladiador {
     if (this.golpe && this.golpe.av && this.golpe.t < this.golpe.pega) q = V(q.x * 0.5 + this.golpe.av.x, 0, q.z * 0.5 + this.golpe.av.z);
     let ac = pisa ? 34 : ml > 0.1 ? 11 : 1.5;
     if (plancha) ac = 0;
+    // manotazo salvador: en el aire, con las manos apretadas y mirando a un borde, el cuerpo se estira hacia él
+    if (!pisa && !plancha && (e.L || e.R) && !this.carga && this.caidaV < 0.5 && this.manos.every((m) => !m.en) && ruedo) {
+      const b = this.bordeCerca();
+      if (b) { q = mul(b, 5.6); ac = 42; dvy += G * dt * 0.6; }
+    }
     if (this.lanzadoT > 0) ac = Math.min(ac, 6);
     // después de un empujón fuerte no frena en seco: resbala
     const rapido = lenH(sub(v, vp));
@@ -455,6 +460,7 @@ export class Gladiador {
   }
   sigueGolpe(dt) {
     const g = this.golpe, j = this.juego;
+    if (g.tipo === 'arma' && !this.arma) { this.golpe = null; return; } // se la sacaron o se rompió a mitad del golpe
     const antes = g.t; g.t += dt;
     if (this.cola) { this.cola.t -= dt; if (this.cola.t <= 0) this.cola = null; }
     if (g.r && !g.r.eliminado && g.t < g.pega) g.yaw = this.yawHacia(g.r);
@@ -502,7 +508,7 @@ export class Gladiador {
         const f = g.tercero;
         o.recibe({ daño: (f ? 15 : 8) * cabeza, dv: V(dir.x * (f ? 6.2 : 2.1), f ? 3.4 : 0.6, dir.z * (f ? 6.2 : 2.1)), piso: f ? 0.75 : 0, de: this, tipo: f ? 'golpazo' : 'golpe', en, parte: pk });
       } else if (g.tipo === 'arma') {
-        const w = this.arma.datos;
+        const w = this.arma?.datos; if (!w) return;
         o.recibe({ daño: w.daño * cabeza, dv: V(dir.x * w.empuje, w.empuje * 0.38, dir.z * w.empuje), piso: w.empuje > 6 ? 0.8 : 0.35, de: this, tipo: 'armazo', en, parte: pk });
         j.gastaArma(this, en);
         if (!this.arma) return;
@@ -617,6 +623,19 @@ export class Gladiador {
     const alta = w.castRayAndGetNormal(new R.Ray(V(p.x - f.x * 0.4, p.y, p.z - f.z * 0.4), f), 0.8, true, undefined, RAYO_MUNDO);
     if (!alta) return null;
     return this.apoyo(alta, p, n, false, fuera);
+  }
+  // dirección al borde agarrable más cercano, si lo tengo adelante
+  bordeCerca() {
+    const { R, w } = this, f = fwdOf(this.in.yaw), p = this.pos(0);
+    // dos rayos, uno por hombro: así ninguno se cuela por la rendija entre dos baldosas
+    for (const s of [0.17, -0.17]) for (const dy of [-0.5, -0.1, 0.4, 0.95]) {
+      const y = p.y + dy, ox = p.x + f.z * s, oz = p.z - f.x * s, h = w.castRay(new R.Ray(V(ox, y, oz), f), 1.75, true, undefined, RAYO_MUNDO);
+      if (!h) continue;
+      const t = (h.timeOfImpact ?? h.toi) + 0.12, x = ox + f.x * t, z = oz + f.z * t;
+      const a = w.castRayAndGetNormal(new R.Ray(V(x, y + 0.75, z), V(0, -1, 0)), 0.8, false, undefined, RAYO_MUNDO);
+      if (a && a.normal.y > 0.7) return f;
+    }
+    return null;
   }
   puntoMuro(en) { return en.muro ? add(en.muro.translation(), qrot(en.muro.rotation(), en.local)) : en.p; }
 
