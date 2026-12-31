@@ -86,6 +86,16 @@ export class Sonido {
       case 'catapulta': T('choque-1', { v: 0.8, t: 0.7 }); T(al('pirueta', 2), { v: 1, t: 0.7 }); break;
       case 'tiembla': T('trueno', { v: 0.35, t: 1.6, cada: 0.3 }); break;
       case 'cayoBaldosa': T('explota', { v: 0.5, t: 0.6 }); break;
+      case 'campana': [1, 2.0, 2.4, 3.0, 4.1, 5.4].forEach((k, i) => this.tono(294 * k, 292 * k, 2.6 - i * 0.35, 0.2 / (1 + i * 0.7), 'sine')); T(al('chapa', 4), { v: 0.8, t: 0.6, p: null }); this.toca('hurra', { v: 0.45, cada: 1.5 }); break;
+      case 'lavaSube': this.toca('trueno', { v: 0.9, t: 0.6 }); this.soplo(120, 380, 2.4, 0.8, null); if (this.c?.state === 'running') this.corno(this.c.currentTime + 0.05, 98, 1.6, 0.11); break;
+      case 'tonel': T(al('pique', 3), { v: 0.6, t: 0.5 }); break;
+      case 'columna': this.soplo(300, 1200, 0.8, 0.35, p); break;
+      case 'sogaArde': this.soplo(900, 2400, 0.7, 0.35, p); break;
+      case 'sogaCorta': T(al('choque', 2), { v: 0.6, t: 1.6 }); break;
+      case 'cofre': this.tono(1175, 1180, 0.12, 0.07, 'triangle'); this.tono(1568, 1570, 0.22, 0.07, 'triangle', 0.09); break;
+      case 'entrega': [660, 880, 1100, 1320].forEach((h, i) => this.tono(h, h * 1.01, 0.18, 0.13 * mio, 'triangle', i * 0.08)); this.toca('aplausos', { v: 0.4, cada: 1 }); break;
+      case 'pasaBomba': T(al('palma', 3), { v: 0.8, t: 0.8 }); this.tono(e.b === yo ? 220 : 440, e.b === yo ? 440 : 330, 0.22, 0.16 * mio, 'square'); break;
+      case 'exploto': this.toca('hurra', { v: 0.55, cada: 1 }); break;
       case 'pinchosSalen': T('chapa-2', { v: 0.28, t: 1.7, cada: 0.1 }); break;
       case 'tic': this.tono(330, 325, 0.16, 0.16, 'square'); break;
       case 'empieza': this.tono(660, 655, 0.45, 0.18, 'square'); this.toca('hurra', { v: 0.35 }); break;

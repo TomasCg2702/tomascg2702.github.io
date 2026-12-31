@@ -18,7 +18,7 @@ export class Escena {
   ajusta() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(Math.min(devicePixelRatio, [0.75, 1, 1.5][this.calidad])); this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   cambiaCalidad(c) { this.calidad = c; this.r.shadowMap.enabled = c > 0; this.ajusta(); }
   arma(mapaId, gente) {
-    this.limpia(); this.s = new THREE.Scene(); this.mapa = MAPAS[mapaId]; this.mundo = new Mundo(this.s, this.mapa, this.r, this.calidad); this.gente = gente; this.ef = new Efectos(this.s, this.calidad); this.m = gente.map((g, i) => new Muneco(this.s, i, g.color)); this.mundo.templa(this.s); this.primera = true; this.fUlt = null;
+    this.limpia(); this.s = new THREE.Scene(); this.mapa = MAPAS[mapaId]; this.mundo = new Mundo(this.s, this.mapa, this.r, this.calidad); this.gente = gente; this.ef = new Efectos(this.s, this.calidad); this.ef.sogas = this.mapa.sogas; this.m = gente.map((g, i) => new Muneco(this.s, i, g.color)); this.mundo.hazBases(gente); this.mundo.templa(this.s); this.primera = true; this.fUlt = null;
   }
   limpia() { if (!this.s) return; this.m.forEach((m) => m.quita()); this.mundo.quita(); this.s = null; }
   // yo: índice del que sigue la cámara; mira: {yaw, pitch}
@@ -37,7 +37,7 @@ export class Escena {
     _d.set(-Math.sin(y) * Math.cos(p), Math.sin(p) + 0.2, -Math.cos(y) * Math.cos(p)); const lado = 0.42; _o.copy(this.foco); _o.x -= Math.cos(y) * lado; _o.z += Math.sin(y) * lado; _d.normalize();
     this.rayo.set(_o, _d); this.rayo.far = L + 0.3; let l = L; const h = this.rayo.intersectObjects(this.mundo.choca, false)[0]; if (h) l = Math.max(0.9, h.distance - 0.25);
     const r = this.mapa.radio - 0.4; for (let k = 0; k < 6 && l > 1; k++) { _q.copy(_o).addScaledVector(_d, l); if (Math.hypot(_q.x, _q.z) > r) l *= 0.86; }
-    this.dist += (l - this.dist) * (l < this.dist ? 1 : 1 - Math.exp(-dt * 5)); c.position.copy(_o).addScaledVector(_d, this.dist); const piso = this.foso ? -4 : 0.15; if (this.mapa.modo !== 'foso') c.position.y = Math.max(piso, c.position.y);
+    this.dist += (l - this.dist) * (l < this.dist ? 1 : 1 - Math.exp(-dt * 5)); c.position.copy(_o).addScaledVector(_d, this.dist); c.position.y = Math.max(this.mapa.piso < 0 ? -4.2 : f.lava != null ? Math.max(0.15, f.lava + 0.5) : 0.15, c.position.y);
     if (f.sismo === 2) this.sacude = Math.max(this.sacude, 0.75);
     this.sacude = Math.max(0, this.sacude - dt * 2.4); const s = this.sacude * this.sacude * 0.22; c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s; _q.copy(_o).addScaledVector(_d, -6); c.lookAt(_q); c.rotation.z += Math.sin(this.t * 61) * s * 0.12;
     // la cámara acompaña el equilibrio, y con vino encima da vueltas

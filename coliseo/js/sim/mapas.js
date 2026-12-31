@@ -6,7 +6,7 @@ import { MINIMAPAS } from './minimapas.js';
 const N1 = 1.2, N2 = 3.1, N3 = 5.0, R1 = 6.4, R2 = 3.9, R3 = 2.05;
 
 const torre = {
-  id: 'torre', nombre: 'La Torre de la Corona', modo: 'corona',
+  id: 'torre', nombre: 'La Torre de la Corona', corto: 'La Torre', modo: 'corona',
   objetivo: 'Trepá la torre, ponete la corona y aguantá arriba',
   radio: 16, piso: 0, muere: -4, sismo: true, nArmas: 4, lluvia: { arma: 9, armas: 5, cosa: 11 },
   niveles: { N1, N2, N3, R1, R2, R3 },
@@ -71,7 +71,7 @@ function baldosas() {
   return r;
 }
 const foso = {
-  id: 'foso', nombre: 'El Foso de Vulcano', modo: 'foso',
+  id: 'foso', nombre: 'El Foso de Vulcano', corto: 'El Foso', modo: 'foso',
   objetivo: 'Tirá a todos a la lava. El último en pie gana la ronda',
   radio: 15, piso: -7, muere: -4.6, sismo: true, reparto: 'ronda', nArmas: 2, lluvia: { arma: 11, armas: 3, cosa: 9 },
   piezas: [cil(0, 0.4, 0, 0.42, 0.45, 'marmol')],

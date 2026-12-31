@@ -2,22 +2,24 @@
 // Es el mismo esquema que Autogol: relevos públicos para encontrarse, y después conexión directa y cifrada.
 import { Juego } from './sim/juego.js';
 import { entradaVacia } from './sim/gladiador.js';
-import { MAPAS } from './sim/mapas.js';
+import { MAPAS, JUEGOS } from './sim/mapas.js';
+import { METAS } from './sim/modos.js';
+import { nuevoTorneo, reparte, ultimoJuego } from './torneo.js';
 import { saca, empaca, abre, mezcla } from './foto.js';
 import { Canal } from './red/canal.js';
 import { Directo } from './red/directo.js';
 import { Latido } from './red/latido.js';
 import { aBase64, deBase64, nuevoId } from './red/codigos.js';
 
-export const VERSION = 3, LUGARES = 6;
+export const VERSION = 4, LUGARES = 6;
 export const COLORES = [0xd8342c, 0x2f6fe0, 0x35a853, 0xf2b01e, 0x9b4fd6, 0xf07a24], EQUIPOS = [0xd8342c, 0x2f6fe0];
 const BOTS = ['Brutus', 'Maximus', 'Cátulo', 'Flavio', 'Nerón', 'Gluteus', 'Craso', 'Tiberio', 'Panzus', 'Espartaco', 'Domicio', 'Rufo'];
 const SIN_SENAL = 2600, PASO = 1 / 60;
-const SUCESOS = ['golpe', 'golpazo', 'patada', 'armazo', 'caida', 'barra', 'pinchos', 'quemado', 'nocaut', 'despierta', 'cae', 'salta', 'aire', 'zumba', 'plancha', 'agarra', 'zafa', 'manotazo', 'resbala', 'subio', 'levanta', 'lanza', 'toma', 'metal', 'madera', 'rompe', 'mecha', 'bum', 'seRompeArma', 'corona', 'coronaCae', 'coronaVuelve', 'punto', 'victoria', 'ronda', 'cuenta', 'tic', 'empieza', 'lava', 'vuelve', 'regalo', 'pinchosAviso', 'pinchosSalen', 'catapulta', 'tiembla', 'cayoBaldosa', 'tropieza', 'patina', 'pisoton', 'zancadilla', 'tronco', 'troncoAviso', 'troncoSale', 'saltaTronco', 'sismoAviso', 'sismo', 'aguanto', 'prende', 'arde', 'bebe', 'furia', 'cesar'];
+const SUCESOS = ['golpe', 'golpazo', 'patada', 'armazo', 'caida', 'barra', 'pinchos', 'quemado', 'nocaut', 'despierta', 'cae', 'salta', 'aire', 'zumba', 'plancha', 'agarra', 'zafa', 'manotazo', 'resbala', 'subio', 'levanta', 'lanza', 'toma', 'metal', 'madera', 'rompe', 'mecha', 'bum', 'seRompeArma', 'corona', 'coronaCae', 'coronaVuelve', 'punto', 'victoria', 'ronda', 'cuenta', 'tic', 'empieza', 'lava', 'vuelve', 'regalo', 'pinchosAviso', 'pinchosSalen', 'catapulta', 'tiembla', 'cayoBaldosa', 'tropieza', 'patina', 'pisoton', 'zancadilla', 'tronco', 'troncoAviso', 'troncoSale', 'saltaTronco', 'sismoAviso', 'sismo', 'aguanto', 'prende', 'arde', 'bebe', 'furia', 'cesar', 'campana', 'lavaSube', 'tonel', 'columna', 'sogaArde', 'sogaCorta', 'cofre', 'entrega', 'pasaBomba', 'exploto'];
 const ahora = () => performance.now(), c2 = (x) => Math.round((x || 0) * 100) / 100;
 const cierraEv = (e) => [SUCESOS.indexOf(e.k), c2(e.x), c2(e.y), c2(e.z), e.a ?? -1, e.b ?? -1, c2(e.v)], abreEv = (l) => ({ k: SUCESOS[l[0]], x: l[1], y: l[2], z: l[3], a: l[4], b: l[5], v: l[6] });
 const nombre = (s) => String(s || '').replace(/[<>&"'`]/g, '').trim().slice(0, 14) || 'Gladiador';
-export const cfgSana = (c = {}) => { const mapa = MAPAS[c.mapa] ? c.mapa : 'torre', n = (x, a, b, d) => (Number.isFinite(+x) ? Math.max(a, Math.min(b, Math.round(+x))) : d); return { mapa, total: n(c.total, 2, LUGARES, 4), nivel: n(c.nivel, 0, 2, 1), equipos: !!c.equipos, corto: !!c.corto }; };
+export const cfgSana = (c = {}) => { const mapa = MAPAS[c.mapa] || c.mapa === 'azar' ? c.mapa : 'torneo', n = (x, a, b, d) => (Number.isFinite(+x) ? Math.max(a, Math.min(b, Math.round(+x))) : d); return { mapa, total: n(c.total, 2, LUGARES, 4), nivel: n(c.nivel, 0, 2, 1), equipos: !!c.equipos, corto: !!c.corto }; };
 
 // ---- teclas: 16 bytes. Para dónde camina va en dos bytes. Los golpes van como contadores, así que perder un paquete no pierde nada
 const TECLAS = ['L', 'R', 'agachado', 'flojo'], TOQUES = ['nL', 'nR', 'salto', 'patada', 'planchazo', 'usar'];
@@ -44,13 +46,21 @@ export class Anfitrion extends Base {
     while (gente.length < (entrena ? 2 : total)) { const eq = cuenta[0] <= cuenta[1] ? 0 : 1; cuenta[eq]++; gente.push({ id: null, nom: entrena ? 'Muñeco' : nb[gente.length], bot: !entrena, nivel: c.nivel, eq }); }
     if (c.equipos && (!cuenta[0] || !cuenta[1])) { gente[gente.length - 1].eq = cuenta[0] ? 1 : 0; }
     gente.forEach((g, i) => { if (!c.equipos) g.eq = -1; g.color = c.equipos ? EQUIPOS[g.eq] : COLORES[i]; });
-    this.corta(); this.gente = gente; this.yo = gente.findIndex((g) => g.id === this.id); this.n = (this.n + 1) & 255; this.entrena = entrena; const torre = c.mapa === 'torre';
-    this.j = new Juego(this.R, { mapa: c.mapa, meta: entrena ? 999 : torre ? (c.corto ? 12 : 20) : c.corto ? 2 : 3, tiempo: entrena ? 1e6 : 300, semilla: (Math.random() * 1e9) | 0 }, gente);
+    this.gente = gente; this.yo = gente.findIndex((g) => g.id === this.id); this.entrena = entrena;
+    this.torneo = c.mapa === 'torneo' && !entrena ? nuevoTorneo(c.corto ? 4 : JUEGOS.length, gente.length) : null; const otros = JUEGOS.filter((x) => x !== this.mapa);
+    this.juega(this.torneo ? this.torneo.lista[0] : MAPAS[c.mapa] ? c.mapa : otros[Math.floor(Math.random() * otros.length)]);
+  }
+  // el que sigue en el torneo
+  sigue() { const T = this.torneo; if (!T || !T.gano || ultimoJuego(T)) return; T.i++; T.gano = null; this.juega(T.lista[T.i]); }
+  juega(mapa) {
+    const c = this.cfg, M = METAS[mapa][this.torneo ? 'torneo' : c.corto ? 'corto' : 'largo'], ent = this.entrena; this.corta(); this.mapa = mapa; this.n = (this.n + 1) & 255; this.meta = ent ? 999 : M.meta; this.tiempo = ent ? 1e6 : M.tiempo;
+    this.j = new Juego(this.R, { mapa, meta: this.meta, tiempo: this.tiempo, intro: ent ? 0 : 5.4, semilla: (Math.random() * 1e9) | 0 }, this.gente);
+    this.gente.forEach((p, i) => { if (p.mudo) { this.j.g[i].bot = true; this.j.g[i].nivel = 1; } });
     this.f0 = this.f1 = saca(this.j); this.sobra = 0; this.base = false; this.aTodos(this.msgEmpieza()); this.mandaSala(); this.alEmpezar?.();
   }
   corta() { if (this.j) { this.j.destruye(); this.j = null; } this.f0 = this.f1 = null; this.lote.length = 0; }
-  alaSala() { this.corta(); this.gente = null; this.aTodos({ t: 'sala', ...this.estado(), v: VERSION }); this.alCambiar?.(); }
-  msgEmpieza() { return { t: 'empieza', v: VERSION, n: this.n, mapa: this.cfg.mapa, meta: this.j.cfg?.meta, gente: this.gente.map(({ id, nom, bot, eq, color }) => ({ id, nom, bot, eq, color })) }; }
+  alaSala() { this.corta(); this.gente = null; this.torneo = null; this.aTodos({ t: 'sala', ...this.estado(), v: VERSION }); this.alCambiar?.(); }
+  msgEmpieza() { return { t: 'empieza', v: VERSION, n: this.n, mapa: this.mapa, meta: this.meta, tiempo: this.tiempo, torneo: this.torneo, gente: this.gente.map(({ id, nom, bot, eq, color }) => ({ id, nom, bot, eq, color })) }; }
 
   // ---- tiempo
   avanza(dt, entrada) {
@@ -61,6 +71,7 @@ export class Anfitrion extends Base {
     const j = this.j, t = ahora(); this.ticks++;
     this.gente.forEach((p, i) => { const g = j.g[i]; if (!p.id) return; if (p.id === this.id) { if (!this.base) { this.base = true; Object.assign(g.antes, entrada); } Object.assign(g.in, entrada); return; } const c = this.con[p.id]; if (!c) return; const mudo = t - c.oyo > SIN_SENAL; if (mudo !== !!p.mudo) { p.mudo = mudo; g.bot = mudo; g.nivel = 1; this.alCambiar?.(); } if (!mudo) Object.assign(g.in, c.e); });
     j.paso(); for (const e of j.eventos) { this.sucesos.push(e); if (this.canal) this.lote.push(cierraEv(e)); } j.eventos.length = 0; this.f0 = this.f1; this.f1 = saca(j); if (this.canal) this.manda();
+    const T = this.torneo; if (T && j.fase === 'fin') { if (!T.gano) { reparte(T, j); this.sigueT = 11; this.aTodos({ t: 'torneo', n: this.n, torneo: T }); this.alTorneo?.(); } else if ((this.sigueT -= PASO) <= 0) this.sigue(); }
   }
   foto() { return this.f1 && mezcla(this.f0, this.f1, this.sobra / PASO); }
   // ---- red
@@ -112,7 +123,7 @@ export class Invitado extends Base {
     if (m.t === 'no') { this.motivo = m.por; this.rtc?.cerrar(); this.alCambiar?.(); return; } if (m.t === 'an') { if (m.k === this.oferta) this.rtc?.acepta(m.sdp).catch(() => {}); return; }
     if (m.t === 'sala') { if (m.v !== VERSION) { this.motivo = 'version'; this.alCambiar?.(); return; } if (m.anf !== m.d) return; const nuevo = !this.anf; this.anf = m.anf; this.oyo = ahora(); this.cfg = cfgSana(m.cfg); this.personas = m.gente.map((p) => ({ ...p, nom: nombre(p.nom) })); if (!m.juega && this.gente) { this.gente = null; this.buf = []; this.evs = []; } if (nuevo) this.conecta(); this.alCambiar?.(); return; }
     if (!this.anf) return; this.oyo = ahora();
-    if (m.t === 'empieza' || m.t === 'gente') { const otra = m.n !== this.n || !this.gente; this.gente = m.gente.map((g) => ({ ...g, nom: nombre(g.nom), color: g.color & 0xffffff })); this.yo = this.gente.findIndex((g) => g.id === this.id); this.cfg.mapa = MAPAS[m.mapa] ? m.mapa : 'torre'; this.meta = m.meta; if (otra) { this.n = m.n; this.buf = []; this.evs = []; this.des = null; this.alEmpezar?.(); } this.alCambiar?.(); } else if (m.t === 'ev') { if (m.n === this.n) this.evs.push([m.k, m.e]); } else if (m.t === 'bin') { const b = deBase64(m.b).buffer; if (m.e?.length) this.evs.push([0, m.e]); this.llegaFoto(b); }
+    if (m.t === 'empieza' || m.t === 'gente') { const otra = m.n !== this.n || !this.gente; this.gente = m.gente.map((g) => ({ ...g, nom: nombre(g.nom), color: g.color & 0xffffff })); this.yo = this.gente.findIndex((g) => g.id === this.id); this.mapa = MAPAS[m.mapa] ? m.mapa : 'torre'; this.meta = m.meta; this.tiempo = m.tiempo; this.torneo = m.torneo || null; if (otra) { this.n = m.n; this.buf = []; this.evs = []; this.des = null; this.alEmpezar?.(); } this.alCambiar?.(); } else if (m.t === 'torneo') { if (m.n === this.n) { this.torneo = m.torneo; this.alTorneo?.(); } } else if (m.t === 'ev') { if (m.n === this.n) this.evs.push([m.k, m.e]); } else if (m.t === 'bin') { const b = deBase64(m.b).buffer; if (m.e?.length) this.evs.push([0, m.e]); this.llegaFoto(b); }
   }
   llegaFoto(b) {
     const v = new DataView(b); if (v.getUint8(0) !== 1 || v.getUint8(1) !== this.n || !this.gente) return; const t = ahora(), en = this.mando.get(v.getUint16(2)); if (en) { const p = t - en; this.ping += (p - this.ping) * 0.1; } this.oyo = t; let f; try { f = abre(b, 4); } catch { return; } const u = this.buf[this.buf.length - 1]; if (u && f.tick <= u.tick) return; this.buf.push(f); if (this.buf.length > 40) this.buf.shift();

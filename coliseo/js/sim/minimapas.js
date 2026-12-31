@@ -22,7 +22,7 @@ const subida = (() => {
   piezas.push(viga(0, C, 0, 5.5, 12.4), viga(C, 0, 5.5, 0, 14.3), viga(0, -C, 0, -5.5, 8.6), viga(-C, 0, -5.5, 0, 18.2), viga(2.2, C, 2.6, 5.5, 20.1), viga(0, -C, 0, -5.5, 16.4));
   for (const [x, z, h] of [[9.6, 8.2, 1.4], [-9.8, 8, 0.8], [-9.6, -8.2, 1.6], [9.8, -8, 0.7]]) piezas.push(cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol'));
   return {
-    ...nada, id: 'subida', nombre: 'La Subida', modo: 'subida', objetivo: 'La lava sube. Tocá la campana de la punta antes que nadie',
+    ...nada, id: 'subida', nombre: 'La Subida', corto: 'La Subida', muro: 19.6, modo: 'subida', objetivo: 'La lava sube. Tocá la campana de la punta antes que nadie',
     radio: 15, piso: 0, muere: -4, alto: H, piezas, sogas, vigas: true, reparto: 'ronda', lejos: true,
     nucleo: C, paso: PASO, campana: V(0, H, 0), lava: { desde: 4, vel: 0.2, sigue: 0.13, a: 3, max: 1 },
     catapultas: [{ p: V(11, 0, 2.2), a: V(3.3, PASO * 2 + 0.6, -0.6) }, { p: V(-11, 0, -2.2), a: V(-3.3, PASO * 4 + 0.6, 0.6) }],
@@ -43,7 +43,7 @@ const muralla = (() => {
   for (const s of [-1, 1]) piezas.push(caja(s * 3.45, H + 0.95, zf(N) - 0.6, 0.12, 1, 0.12, 'madera'), viga(s * 3.45, zf(N) - 0.8, s * 3.45, zf(N) + 2.1, H + 1.9));
   for (const [x, z, h] of [[9.6, 5, 1.6], [-9.6, 5, 1.1]]) piezas.push(cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol'));
   return {
-    ...nada, id: 'muralla', nombre: 'La Muralla', modo: 'muralla', objetivo: 'Trepá, tocá la campana y volvé a empezar. ¡Ojo con los barriles!',
+    ...nada, id: 'muralla', nombre: 'La Muralla', corto: 'La Muralla', modo: 'muralla', objetivo: 'Trepá, tocá la campana y volvé a empezar. ¡Ojo con los barriles!',
     radio: 14, piso: 0, muere: -4, alto: H, piezas, sogas, vigas: true, reparto: 'fila', ancho: W, paso: PASO, campana: V(0, H, -7.2), toneles: { y: H + 0.5, z: zf(N) - 1.1, vel: 2.9 }, frente: zf,
     pinchos: [[0, 2], [-3.45, 1], [3.45, 1], [-6.35, 3], [0, 4], [6.35, 3], [-3.45, 5], [3.45, 5]].map(([x, k], i) => ({ p: V(x, PASO * k, zf(k) - 0.65), r: 0.6, fase: i * 1.3 })),
     salidas: [-1.3, 1.3, -3.9, 3.9, -6.5, 6.5].map((x) => V(x, 0, 6.4)), ruta: { nodos, lados },
@@ -54,7 +54,7 @@ const muralla = (() => {
 const redonda = (id, x, z, r) => { const pts = []; for (let k = 0; k < 14; k++) pts.push([Math.sin(k / 14 * Math.PI * 2) * r, Math.cos(k / 14 * Math.PI * 2) * r]); return { id, anillo: 0, c: V(x, -0.35, z), pts, alto: 0.35, r }; };
 const columnas = [redonda(0, 0, 0, 1.35), ...ronda(6, 4.5).map((p, k) => redonda(k + 1, p.x, p.z, 1.2))];
 const lianas = {
-  ...nada, id: 'lianas', nombre: 'Las Sogas de Vulcano', modo: 'lianas', objetivo: 'Las columnas se hunden. Colgate, saltá y quedate último',
+  ...nada, id: 'lianas', nombre: 'Las Sogas de Vulcano', corto: 'Las Sogas', modo: 'lianas', objetivo: 'Las columnas se hunden. Colgate, saltá y quedate último',
   radio: 13, piso: -7, muere: -4.6, piezas: [], baldosas: columnas, columnas: true, reparto: 'ronda', cielo: 'tarde',
   sogas: [...ronda(6, 3.95, Math.PI / 6).map((p) => [p.x, 9.4, p.z, 8]), ...ronda(3, 2.3, 0.02).map((p) => [p.x, 9.4, p.z, 7.8])],
   salidas: ronda(6, 4.5),
@@ -73,7 +73,7 @@ const botin = (() => {
   lados.push('gn-gne', 'gne-ge', 'ge-gse', 'gse-gs', 'gs-gso', 'gso-go', 'go-gno', 'gno-gn', 'ge>pxA', 'go>pxB', 'hne>pxA', 'hse>pxA', 'hso>pxB', 'hno>pxB', 'pxA>ge', 'pxB>go', 'pxA>hne', 'pxB>hso', 'gno-rzA', 'gse-rzB', 'hno-rzA', 'hse-rzB');
   ronda(6, 11.6, Math.PI / 6).forEach((p, k) => { nodos['k' + k] = [p.x, 0, p.z]; lados.push(`k${k}-k${(k + 1) % 6}`); }); lados.push('k0-hne', 'k1-hne', 'k1-hse', 'k2-hse', 'k3-hso', 'k4-hso', 'k4-hno', 'k5-hno', 'k5-rzA', 'k2-rzB');
   return {
-    ...nada, id: 'botin', nombre: 'El Botín del César', modo: 'botin', objetivo: 'Bajá los cofres y llevalos a tu círculo. Se pueden robar',
+    ...nada, id: 'botin', nombre: 'El Botín del César', corto: 'El Botín', modo: 'botin', objetivo: 'Bajá los cofres y llevalos a tu círculo. Se pueden robar',
     radio: 15, piso: 0, muere: -4, piezas, sitios, reparto: 'ronda', aro: 1.55,
     sogas: [[3.7, 10.4, 3.7, 8.9], [-3.7, 10.4, -3.7, 8.9]],
     salidas: ronda(6, 12.1, Math.PI / 6), cosas: [['barril', 5, 0, 8.6], ['barril', -5, 0, -8.6], ['anfora', 8.4, 0, 4], ['anfora', -8.4, 0, -4], ['cajon', -9.6, 0, 6], ['cajon', 9.6, 0, -6]], ruta: { nodos, lados },
@@ -93,7 +93,7 @@ const papa = (() => {
   lados.push('bne-zA', 'bno-zA', 'bse-zB', 'bso-zB', 'tA-bne', 'tB-bso', 'tA-hne', 'tA-hse', 'tB-hso', 'tB-hno', 'wA-ine', 'wA-ise', 'wB-ino', 'wB-iso', 'wA-hne', 'wA-hse', 'wB-hno', 'wB-hso', 'vA-hne', 'vA-hno', 'vB-hse', 'vB-hso');
   for (const [x, z, h] of [[9.6, -1.6, 1.7], [-9.6, 1.6, 1.7], [3.4, 9.6, 1.2], [-3.4, -9.6, 1.2]]) piezas.push(cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol'));
   return {
-    ...nada, id: 'papa', nombre: 'La Bomba Caliente', modo: 'papa', objetivo: 'Tocá a otro para pasarle la bomba antes de que explote',
+    ...nada, id: 'papa', nombre: 'La Bomba Caliente', corto: 'La Bomba', modo: 'papa', objetivo: 'Tocá a otro para pasarle la bomba antes de que explote',
     radio: 12.5, piso: 0, muere: -4, piezas, reparto: 'ronda', sogas: [[4.4, 10.4, 0, 9], [-4.4, 10.4, 0, 9]],
     salidas: ronda(6, 8.6, 0.2), cosas: [['barril', 7.4, 0, 2.6], ['barril', -7.4, 0, -2.6], ['anfora', 1.2, Y, 5.4], ['anfora', -1.2, Y, -5.4]], ruta: { nodos, lados },
   };

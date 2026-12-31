@@ -20,7 +20,8 @@ function porTiempo(j) { // se acabó: gana el que va primero. Con empate se sigu
 }
 function suma(j, g, p) { g.puntos++; j.ev('punto', p, { a: g.i, v: g.puntos }); if (j.puntosDe(g) >= metaDe(j, g)) j.termina(g); }
 // en equipo suman entre todos: hay que juntar más
-export const metaDe = (j, g) => (g.eq < 0 || j.mapa.modo === 'corona' ? j.cfg.meta : Math.ceil(j.cfg.meta * (1 + j.g.filter((o) => o.eq === g.eq).length) / 2));
+export const metaEquipo = (modo, meta, n) => (n < 1 || modo === 'corona' || MODOS[modo].rondas ? meta : Math.ceil(meta * (1 + n) / 2));
+export const metaDe = (j, g) => metaEquipo(j.mapa.modo, j.cfg.meta, g.eq < 0 ? 0 : j.g.filter((o) => o.eq === g.eq).length);
 const tocaCampana = (j, g) => { const c = j.mapa.campana, p = g.pos(0); return g.activo && p.y > c.y + 0.4 && p.y < c.y + 2.4 && distH(p, c) < 1.05; };
 
 // del mejor al peor, para el torneo: [{ i, lugar }]. Los empatados comparten lugar

@@ -49,11 +49,13 @@ export class Efectos {
         if (g.pf & PF.arde) for (const h of ['spine_02', 'pelvis', 'spine_03']) if (Math.random() < 0.6) { munecos[i].punto(h, _v); this.llama(_v.x, _v.y - 0.1, _v.z, 0.2, 0.9); }
         if (g.pf & PF.furia && Math.random() < 0.6) { munecos[i].punto(al(['spine_03', 'pelvis', 'head']), _v); this.luz.tira({ x: _v.x + r(-0.3, 0.3), y: _v.y + r(-0.3, 0.3), z: _v.z + r(-0.3, 0.3), vx: 0, vy: r(0.6, 1.6), vz: 0, vida: r(0.4, 0.8), tam: r(0.1, 0.22), c: [1, 0.78, 0.2], a: 0.8 }); }
         if (g.pf & PF.borracho && Math.random() < 0.09) { munecos[i].punto('head', _v); this.luz.tira({ x: _v.x + r(-0.2, 0.2), y: _v.y + 0.2, z: _v.z + r(-0.2, 0.2), vx: r(-0.2, 0.2), vy: 0.6, vz: 0, vida: 1, tam: 0.14, c: [0.9, 0.25, 0.5], a: 0.7 }); } });
+      f.sogas.forEach((s, i) => { if (s[3] !== 1 || !this.sogas?.[i]) return; const [x, y, z, l] = this.sogas[i], uy = -Math.sqrt(Math.max(0, 1 - s[0] * s[0] - s[1] * s[1])); for (let k = 0; k < 2; k++) { const a = Math.random() * 1.8; void l; this.llama(x + s[0] * a, y + uy * a, z + s[1] * a, 0.12, 0.9); } });
+      if (f.lava > -0.9 && Math.random() < 0.8) { const a = r(0, 6.28), d = Math.sqrt(Math.random()) * 13; this.luz.tira({ x: Math.sin(a) * d, y: f.lava + 0.1, z: Math.cos(a) * d, vx: r(-0.4, 0.4), vy: r(1.4, 4), vz: r(-0.4, 0.4), g: 0.4, roce: 0.4, vida: r(0.8, 2.2), tam: r(0.06, 0.2), c: FUEGO, a: 0.95 }); }
       if (f.tronco?.est === 2 && Math.random() < 0.7) this.polvo({ x: f.tronco.x + r(-1.1, 1.1), y: 0, z: f.tronco.z }, 1.2, 0.8);
       if (f.sismo === 2 && Math.random() < 0.5) this.polvo({ x: r(-11, 11), y: 0, z: r(-11, 11) }, 3, 1.1, PIEDRA);
     }
   }
-  lava(p) { const q = { x: p.x, y: -4.6, z: p.z }; for (let k = 0; k < 40 * this.n; k++) { const a = r(0, 6.28), v = r(0.4, 3); this.luz.tira({ x: q.x, y: q.y, z: q.z, vx: Math.sin(a) * v, vy: r(4, 10), vz: Math.cos(a) * v, g: 11, roce: 0.3, vida: r(0.6, 1.4), tam: r(0.18, 0.5), c: FUEGO, a: 1 }); } for (let k = 0; k < 12; k++) this.humo.tira({ x: q.x + r(-0.5, 0.5), y: q.y + 0.5, z: q.z + r(-0.5, 0.5), vx: 0, vy: r(1, 3), vz: 0, roce: 0.6, vida: r(1, 2.4), tam: r(0.7, 1.3), crece: 0.8, c: HUMO, a: 0.4 }); }
+  lava(p, y = -4.6) { const q = { x: p.x, y, z: p.z }; for (let k = 0; k < 40 * this.n; k++) { const a = r(0, 6.28), v = r(0.4, 3); this.luz.tira({ x: q.x, y: q.y, z: q.z, vx: Math.sin(a) * v, vy: r(4, 10), vz: Math.cos(a) * v, g: 11, roce: 0.3, vida: r(0.6, 1.4), tam: r(0.18, 0.5), c: FUEGO, a: 1 }); } for (let k = 0; k < 12; k++) this.humo.tira({ x: q.x + r(-0.5, 0.5), y: q.y + 0.5, z: q.z + r(-0.5, 0.5), vx: 0, vy: r(1, 3), vz: 0, roce: 0.6, vida: r(1, 2.4), tam: r(0.7, 1.3), crece: 0.8, c: HUMO, a: 0.4 }); }
   cartel(p, txt, color = '#ffd24a', esc = 1) {
     if (this.carteles.length > 7) return; const k = txt + color; const t = (letreros[k] ||= lienzo(512, 192, (g, w, h) => { g.font = '900 104px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const f = Math.min(1, 470 / g.measureText(txt).width); g.translate(w / 2, h / 2); g.rotate(-0.06); g.scale(f, f); g.lineWidth = 24; g.strokeStyle = '#1c0d06'; g.strokeText(txt, 0, 0); g.fillStyle = color; g.fillText(txt, 0, 0); }));
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); s.position.set(p.x, p.y + 0.5, p.z); s.renderOrder = 20; this.s.add(s); this.carteles.push({ s, t: 0, esc });
@@ -103,7 +105,7 @@ export class Efectos {
       case 'madera': this.astillas(p, 3, 0x9a6a3c, 0.08, 2.4); break;
       case 'rompe': if (e.v === 2) { this.chispas(p, 26, 1.3, FUEGO); this.astillas(p, 6, 0x6a4326, 0.1, 3); } else if (e.v === 1) { this.astillas(p, 14, 0xb9c4d8, 0.12, 3.4); this.polvo(p, 6, 0.8, PIEDRA); } else { this.astillas(p, 18, 0x9a6a3c, 0.17, 3.8); this.polvo(p, 9, 1); } break;
       case 'bum': this.bum(p); this.cartel(p, '¡BUUUM!', '#ff7a2a', 1.7); { const d = E.cam.position.distanceTo(_v.set(p.x, p.y, p.z)); E.sacude = Math.max(E.sacude, 1.3 - d * 0.06); } anima(0.7); break;
-      case 'lava': this.lava(p); if (e.b >= 0) this.cartel({ x: p.x, y: -3.2, z: p.z }, '¡FSSS!', '#ff6a1a', 1.5); anima(0.8); sac(0.8); break;
+      case 'lava': { const y = E.mundo.lava ? E.mundo.lava.position.y + 0.15 : -4.6; this.lava(p, y); if (e.b >= 0) this.cartel({ x: p.x, y: y + 1.4, z: p.z }, '¡FSSS!', '#ff6a1a', 1.5); anima(0.8); sac(0.8); break; }
       case 'vuelve': this.polvo(p, 12, 1.2, [1, 0.95, 0.8]); break;
       case 'corona': this.chispas(p, 30, 0.9, [1, 0.85, 0.3]); this.cartel(p, '¡LA CORONA!', '#ffd24a', 1.2); anima(0.6); break;
       case 'coronaCae': this.chispas(p, 16, 0.9, [1, 0.85, 0.3]); anima(0.4); break;
@@ -111,6 +113,15 @@ export class Efectos {
       case 'catapulta': this.polvo(p, 16, 1.7); this.cartel({ x: p.x, y: 1.4, z: p.z }, '¡FIIIU!', '#ffe27a', 1.3); sac(0.7); anima(0.5); break;
       case 'tiembla': this.polvo({ x: p.x, y: 0, z: p.z }, 10, 1, PIEDRA); break;
       case 'cayoBaldosa': this.polvo({ x: p.x, y: 0, z: p.z }, 18, 1.5, PIEDRA); { const d = E.cam.position.distanceTo(_v.set(p.x, 0, p.z)); E.sacude = Math.max(E.sacude, 0.7 - d * 0.05); } anima(0.2); break;
+      case 'campana': E.mundo.tocan(); this.cartel({ x: p.x, y: p.y + 2.4, z: p.z }, '¡TOLÓN!', '#ffd24a', 1.7); this.chispas({ x: p.x, y: p.y + 2.2, z: p.z }, 36, 1.4, [1, 0.85, 0.3]); anima(0.9); break;
+      case 'lavaSube': E.sacude = Math.max(E.sacude, 0.8); for (let k = 0; k < 5; k++) { const a = r(0, 6.28); this.lava({ x: Math.sin(a) * r(6, 12), z: Math.cos(a) * r(6, 12) }, 0); } anima(0.5); break;
+      case 'tonel': this.polvo(p, 5, 0.9); break;
+      case 'columna': this.lava(p); break;
+      case 'sogaArde': case 'sogaCorta': if (e.k === 'sogaCorta') { this.cartel(p, '¡CHAC!', '#ff7a2a', 1); this.astillas(p, 8, 0xc89a5a, 0.09, 2.4); } for (let k = 0; k < 14; k++) this.llama(p.x, p.y - 0.3, p.z, 0.2, 1); break;
+      case 'cofre': this.chispas({ x: p.x, y: p.y + 0.6, z: p.z }, 20, 0.9, [1, 0.85, 0.3]); break;
+      case 'entrega': this.chispas(p, 40, 1.5, [1, 0.85, 0.3]); this.cartel({ x: p.x, y: p.y + 1.6, z: p.z }, '¡ADENTRO!', '#ffd24a', 1.3); anima(0.8); break;
+      case 'pasaBomba': if (e.a >= 0) { this.cartel(p, al(['¡TUYA!', '¡TOMÁ!', '¡PASÁ!']), '#ff7a3c', 1.2); sac(0.6); anima(0.25); } this.chispas(p, 12, 0.9, FUEGO); break;
+      case 'exploto': this.cartel(p, '¡CHAU!', '#ff4a3a', 1.6); anima(0.8); sac(1); break;
       case 'pinchosSalen': this.chispas({ x: p.x, y: p.y + 0.2, z: p.z }, 5, 0.6); break;
       case 'victoria': case 'ronda': anima(1.2); for (let k = 0; k < 5; k++) this.chispas({ x: p.x + r(-1, 1), y: p.y + r(0.6, 2), z: p.z + r(-1, 1) }, 16, 1.2, [[1, 0.8, 0.2], [1, 0.4, 0.2], [0.5, 0.8, 1]][k % 3]); break;
       default:

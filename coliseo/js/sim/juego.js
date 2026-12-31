@@ -86,7 +86,7 @@ export class Juego {
     const lug = [...m.armas].sort(() => this.azar() - 0.5).slice(0, m.nArmas || 0);
     for (const p of lug) this.creaCosa('arma', V(p.x, p.y + 0.6, p.z), this.armaAlAzar());
     this.lava = null; this.bomba = null; this.caidos = 0; this.modo.arranca?.(this);
-    this.fase = 'cuenta'; this.faseT = DURA.cuenta; this.ganador = null;
+    this.fase = 'cuenta'; this.faseT = (this.ronda === 1 && this.cfg.intro) || DURA.cuenta; this.ganador = null;
     this.ev('cuenta', V(), { v: this.ronda });
   }
   pisotea(g) { pisotea(this, g); }
