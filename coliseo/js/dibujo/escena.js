@@ -5,7 +5,7 @@ import { Muneco } from './muneco.js';
 import { Efectos } from './efectos.js';
 import { MAPAS } from '../sim/mapas.js';
 import { ALTO } from '../sim/gladiador.js';
-import { FL } from '../foto.js';
+import { FL, PF } from '../foto.js';
 
 export class Escena {
   constructor(donde, calidad = 2) {
@@ -38,8 +38,10 @@ export class Escena {
     this.rayo.set(_o, _d); this.rayo.far = L + 0.3; let l = L; const h = this.rayo.intersectObjects(this.mundo.choca, false)[0]; if (h) l = Math.max(0.9, h.distance - 0.25);
     const r = this.mapa.radio - 0.4; for (let k = 0; k < 6 && l > 1; k++) { _q.copy(_o).addScaledVector(_d, l); if (Math.hypot(_q.x, _q.z) > r) l *= 0.86; }
     this.dist += (l - this.dist) * (l < this.dist ? 1 : 1 - Math.exp(-dt * 5)); c.position.copy(_o).addScaledVector(_d, this.dist); const piso = this.foso ? -4 : 0.15; if (this.mapa.modo !== 'foso') c.position.y = Math.max(piso, c.position.y);
+    if (f.sismo === 2) this.sacude = Math.max(this.sacude, 0.75);
     this.sacude = Math.max(0, this.sacude - dt * 2.4); const s = this.sacude * this.sacude * 0.22; c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s; _q.copy(_o).addScaledVector(_d, -6); c.lookAt(_q); c.rotation.z += Math.sin(this.t * 61) * s * 0.12;
-    void ALTO;
+    // la cámara acompaña el equilibrio, y con vino encima da vueltas
+    const cae = flojo ? 0 : g.bl || 0; this.ladeo = (this.ladeo || 0) + (cae * 0.07 + (g.pf & PF.borracho ? Math.sin(this.t * 1.7) * 0.075 : 0) - (this.ladeo || 0)) * Math.min(1, dt * 5); c.rotation.z += this.ladeo; void ALTO;
   }
 }
 const _q = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();

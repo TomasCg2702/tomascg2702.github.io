@@ -46,7 +46,7 @@ export class Mundo {
       hierro: std({ color: 0x6a6d74, roughness: 0.42, metalness: 0.85 }),
       oro: std({ color: 0xffc94d, roughness: 0.24, metalness: 1, emissive: 0x5a3500, emissiveIntensity: 0.55 }),
     };
-    this.luces(render); this.tribunas(); this.piso(); this.piezas(); this.trampas(); this.cosas = new Map(); this.hazCorona();
+    this.luces(render); this.tribunas(); this.piso(); this.piezas(); this.trampas(); this.cosas = new Map(); this.charcos = new Map(); this.hazCorona(); this.hazTronco();
   }
   pon(geo, mat, sombra = true, padre = this.g) { const m = new THREE.Mesh(geo, mat); m.castShadow = sombra; m.receiveShadow = true; padre.add(m); return m; }
 
@@ -182,14 +182,45 @@ export class Mundo {
     const vistos = new Set();
     for (const c of f.cosas) { vistos.add(c.id); let o = this.cosas.get(c.id); if (!o) { o = this.hazCosa(TIPOS_COSA[c.tipo], c.arma >= 0 ? TIPOS_ARMA[c.arma] : null); this.cosas.set(c.id, o); this.g.add(o); this.templa(o); } o.position.set(c.x, c.y, c.z); o.quaternion.set(c.q[0], c.q[1], c.q[2], c.q[3]); if (o.chispa) { o.chispa.visible = c.mecha > 0; if (c.mecha > 0) { o.chispa.scale.setScalar(0.22 + Math.random() * 0.25); const s = 1 + (c.mecha < 0.7 ? 0.05 * Math.sin(this.uT.value * 40) : 0); o.scale.setScalar(s); o.rojo.emissiveIntensity = 0.5 + 0.5 * Math.sin(this.uT.value * (c.mecha < 0.8 ? 34 : 16)); } } }
     for (const [id, o] of this.cosas) if (!vistos.has(id)) { this.g.remove(o); this.cosas.delete(id); }
+    // aceite y fuego en el piso
+    const hay = new Set(); for (const c of f.charcos) { hay.add(c.id); let o = this.charcos.get(c.id); if (!o || o.tipo !== c.tipo) { if (o) this.g.remove(o.m); o = { tipo: c.tipo, m: this.hazCharco(c.tipo), e: 0 }; o.m.rotation.y = c.id * 1.7; this.charcos.set(c.id, o); this.g.add(o.m); this.templa(o.m); } o.e = Math.min(1, o.e + dt * 5); o.m.position.set(c.x, c.y + 0.014 + (c.id % 7) * 0.0015, c.z); o.m.scale.setScalar(c.r * o.e * 1.12); const a = Math.min(1, c.t / 1.5); if (c.tipo === 'fuego') o.m.material.opacity = a * (0.75 + 0.2 * Math.sin(this.uT.value * 13 + c.id)); else o.m.material.opacity = a * 0.92; }
+    for (const [id, o] of this.charcos) if (!hay.has(id)) { this.g.remove(o.m); o.m.material.dispose(); this.charcos.delete(id); }
+    // el tronco que rueda, y la franja que avisa por dónde viene
+    if (this.tronco) { const z = f.tronco, T = this.mapa.tronco; this.tronco.visible = !!z && z.est === 2; this.franja.visible = !!z && z.est === 1; if (z) { this.tronco.position.set(z.x, T.r, z.z); this.tronco.rotation.x = z.giro; this.franja.position.x = z.x; this.franja.rotation.y = z.z < 0 ? 0 : Math.PI; this.franja.material.opacity = 0.45 + 0.35 * Math.sin(this.uT.value * 14); this.franja.material.map.offset.y += dt * 1.6; } }
     if (this.corona && f.corona) {
       const c = f.corona, k = this.corona, t = this.uT.value;
       if (c.en === 1 && munecos[c.de]?.vivo) { const h = munecos[c.de].h.head; h.updateWorldMatrix(true, false); k.position.set(0, 0.2, 0.0).applyQuaternion(munecos[c.de].cuerpos[2]).add(munecos[c.de].punto('head')); k.quaternion.copy(munecos[c.de].cuerpos[2]); } else { k.position.set(c.x, c.y + (c.en === 0 ? 0.08 * Math.sin(t * 2) : 0), c.z); if (c.en === 0) k.rotation.set(0, t * 1.2, 0); else if (c.q) k.quaternion.set(...c.q); }
       this.haz.position.set(k.position.x, k.position.y + 8, k.position.z); this.haz.material.opacity = c.en === 1 ? 0.35 : 0.8;
     }
   }
+  hazTronco() {
+    const T = this.mapa.tronco; if (!T) return; const L = T.largo, cu = new THREE.CylinderGeometry(T.r, T.r, L * 2, 14); cu.rotateZ(Math.PI / 2); const an = []; for (const s of [-0.82, 0, 0.82]) { const a = new THREE.CylinderGeometry(T.r + 0.025, T.r + 0.025, 0.12, 14); a.rotateZ(Math.PI / 2); a.translate(s * L, 0, 0); an.push(a); }
+    for (let k = 0; k < 10; k++) { const c = new THREE.ConeGeometry(0.045, 0.16, 5), a = k * 2.4; c.translate(0, T.r + 0.06, 0); c.rotateX(a); c.translate(-L * 0.7 + k * L * 0.155, 0, 0); an.push(c); }
+    const g = (this.tronco = new THREE.Group()), m = this.mat.madera.clone(); m.color.set(0xb9713c); this.pon(uvCaja(cu, 1.1), m, true, g); this.pon(junta(an), this.mat.hierro, true, g); g.visible = false; this.g.add(g);
+    const f = lienzo(64, 128, (k) => { k.clearRect(0, 0, 64, 128); k.fillStyle = 'rgba(255,60,20,.9)'; for (const y of [0, 64]) { k.beginPath(); k.moveTo(32, y + 54); k.lineTo(60, y + 22); k.lineTo(60, y + 4); k.lineTo(32, y + 36); k.lineTo(4, y + 4); k.lineTo(4, y + 22); k.fill(); } }); f.wrapS = f.wrapT = THREE.RepeatWrapping; f.repeat.set(1, 9); this.desecha.push(f);
+    const p = new THREE.PlaneGeometry(L * 2, T.desde * 1.9); p.rotateX(-Math.PI / 2); this.franja = new THREE.Mesh(p, new THREE.MeshBasicMaterial({ map: f, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.franja.position.y = 0.03; this.franja.visible = false; this.g.add(this.franja);
+  }
+  hazCharco(tipo) {
+    const k = 'ch' + tipo; if (!cache[k]) cache[k] = lienzo(256, 256, (g) => { // mancha con el borde irregular
+      const mancha = (r0, color) => { g.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, r = r0 * (0.86 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5 + 2) + 0.03 * Math.sin(a * 9)); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } g.closePath(); g.fillStyle = color; g.fill(); };
+      if (tipo === 'aceite') { mancha(124, 'rgba(92,84,14,.75)'); mancha(112, 'rgba(126,116,22,.95)'); g.globalAlpha = 0.5; g.fillStyle = '#e8e08a'; for (const [x, y, w, h, r] of [[92, 84, 34, 10, -0.6], [164, 150, 26, 7, 0.4], [120, 178, 16, 5, 0.1]]) { g.save(); g.translate(x, y); g.rotate(r); g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, TAU); g.fill(); g.restore(); } for (const [x, y, r] of [[30, 40, 8], [222, 66, 6], [214, 206, 9]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); } }
+      else { mancha(124, 'rgba(20,8,4,.6)'); const q = g.createRadialGradient(128, 128, 0, 128, 128, 108); q.addColorStop(0, 'rgba(255,196,70,1)'); q.addColorStop(0.55, 'rgba(255,96,16,.95)'); q.addColorStop(1, 'rgba(120,20,0,0)'); mancha(108, q); }
+    });
+    const geo = (cache.geoCh ||= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), c = { map: cache[k], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 };
+    return new THREE.Mesh(geo, tipo === 'fuego' ? new THREE.MeshBasicMaterial(c) : new THREE.MeshStandardMaterial({ ...c, roughness: 0.06, metalness: 0.25 }));
+  }
   hazCosa(tipo, arma) {
     const g = new THREE.Group();
+    if (tipo === 'brasero') {
+      if (!cache.br) { const h = [], b = new THREE.LatheGeometry([[0.05, -0.1], [0.2, -0.08], [0.33, 0.06], [0.37, 0.22], [0.4, 0.24], [0.4, 0.28], [0.34, 0.28], [0.3, 0.12], [0, 0.1]].map(([x, y]) => new THREE.Vector2(x, y)), 20); h.push(b); for (let k = 0; k < 3; k++) { const p = new THREE.CylinderGeometry(0.028, 0.034, 0.56, 6); p.rotateX(0.32); p.translate(0, -0.16, 0.25); p.rotateY(k / 3 * TAU); h.push(p); } const a = new THREE.TorusGeometry(0.24, 0.018, 5, 18); a.rotateX(Math.PI / 2); a.translate(0, -0.26, 0); h.push(a); const c = []; for (let k = 0; k < 14; k++) { const o = new THREE.IcosahedronGeometry(0.07 + azar() * 0.04), x = k * 2.4, r = 0.25 * Math.sqrt(k / 14); o.translate(Math.sin(x) * r, 0.2 + azar() * 0.05, Math.cos(x) * r); c.push(o); } cache.br = [{ g: junta(h) }, { g: junta(c) }]; }
+      this.pon(cache.br[0].g, (cache.mBr ||= new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.45, metalness: 0.8 })), true, g); this.pon(cache.br[1].g, (cache.mCa ||= new THREE.MeshStandardMaterial({ color: 0x2a0a04, emissive: 0xff4a10, emissiveIntensity: 1.6, roughness: 1 })), false, g);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo(), color: 0xff8a30, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(1.7); s.position.y = 0.45; g.add(s); return g;
+    }
+    if (tipo === 'vino') {
+      if (!cache.vi) { const b = new THREE.LatheGeometry([[0, -0.17], [0.07, -0.16], [0.14, -0.04], [0.135, 0.05], [0.06, 0.12], [0.045, 0.19], [0.065, 0.21]].map(([x, y]) => new THREE.Vector2(x, y)), 14), as = [-1, 1].map((s) => { const t = new THREE.TorusGeometry(0.06, 0.014, 5, 10); t.translate(s * 0.1, 0.1, 0); return t; }), t = new THREE.CylinderGeometry(0.045, 0.04, 0.05, 8); t.translate(0, 0.22, 0); const f = new THREE.CylinderGeometry(0.143, 0.143, 0.05, 14); f.translate(0, -0.02, 0); cache.vi = [{ g: junta([b, ...as]) }, { g: junta([t, f]) }]; }
+      this.pon(cache.vi[0].g, (cache.mV1 ||= new THREE.MeshStandardMaterial({ color: 0x8c1c3a, roughness: 0.35 })), true, g); this.pon(cache.vi[1].g, (cache.mV2 ||= new THREE.MeshStandardMaterial({ color: 0xf0d9a0, roughness: 0.7 })), true, g);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo(), color: 0xe03a78, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.setScalar(1.1); g.add(s); return g;
+    }
     if (tipo === 'arma') { const m = modeloArma(arma); m.rotation.x = Math.PI / 2; m.position.z = -ARMAS[arma].largo * 0.42; g.add(m); const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: brillo(), color: 0xffd060, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending })); b.scale.setScalar(1.1); g.add(b); return g; }
     if (tipo === 'cajon') return hazCajon(0.36, 0.36, 0.36, this.mat);
     const mod = tipo === 'anfora' ? 'anfora' : 'barril', esc = tipo === 'anfora' ? 1.36 : 1.05, dy = tipo === 'anfora' ? -0.3 : -0.46;

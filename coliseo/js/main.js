@@ -9,10 +9,10 @@ import { Entrena } from './entrena.js';
 import { MAPAS } from './sim/mapas.js';
 import { limpiaCodigo, nuevoCodigo } from './red/codigos.js';
 import { Latido } from './red/latido.js';
-import { FL } from './foto.js';
+import { FL, PF } from './foto.js';
 
 const $ = (s) => document.querySelector(s), guarda = (c, v) => { try { localStorage.setItem('coliseo-' + c, JSON.stringify(v)); } catch {} }, trae = (c, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('coliseo-' + c)) }; } catch { return d; } };
-const aj = trae('ajustes', { efectos: 0.8, tribuna: 0.6, musica: 0.5, sens: 1, invertir: false, calidad: matchMedia('(pointer: coarse)').matches ? 0 : 2 }), yo = trae('yo', { nom: '' }), cfg = cfgSana(trae('partida', { mapa: 'torre', total: 4, nivel: 1 }));
+const aj = trae('ajustes', { efectos: 0.8, tribuna: 0.6, musica: 0.5, sens: 1, invertir: false, chuleta: true, calidad: matchMedia('(pointer: coarse)').matches ? 0 : 2 }), yo = trae('yo', { nom: '' }), cfg = cfgSana(trae('partida', { mapa: 'torre', total: 4, nivel: 1 }));
 let P = null, E, ctl, son, menu, hud, ent = null, pausa = false, fin = false, enJuego = false, orbita = 0, ult = performance.now(), lentos = 0, cuadros = 0, mirando = 0;
 
 function avisa(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('si'); clearTimeout(avisa.t); avisa.t = setTimeout(() => a.classList.remove('si'), 2600); }
@@ -22,9 +22,18 @@ const nom = () => yo.nom.trim() || 'Gladiador';
 function fondo() { enJuego = false; pausa = fin = false; ent = null; hud.ve(false); $('#pasos').hidden = true; ctl.activo = false; ctl.destraba(); P = new Anfitrion({ R, nom: 'x', cfg: { mapa: Math.random() < 0.5 ? 'torre' : 'foso', total: 5, nivel: 2 } }); P.esFondo = true; P.personas = []; P.alEmpezar = () => { E.arma(P.cfg.mapa, P.gente); }; P.empieza(); }
 function cierraP() { P?.salir(); P = null; }
 function arranca() { // empezó una partida (mía o de la sala)
-  enJuego = true; pausa = fin = false; mirando = 0; E.arma(P.cfg.mapa, P.gente); hud.arma(P.gente, MAPAS[P.cfg.mapa], P.yo, P.meta ?? P.j?.cfg.meta); hud.ve(true); menu.cierra(); ctl.suelta(); ctl.activo = true; const f = P.foto(), g = f?.g[P.yo]; if (g) ctl.yaw = Math.atan2(-g.x, -g.z); ctl.pitch = -0.14; ctl.traba(); ent = P.entrena ? new Entrena($('#pasos')) : null; $('#pasos').hidden = !ent;
+  enJuego = true; pausa = fin = false; mirando = 0; E.arma(P.cfg.mapa, P.gente); hud.arma(P.gente, MAPAS[P.cfg.mapa], P.yo, P.meta ?? P.j?.cfg.meta); hud.ve(true); hud.chuleta(aj.chuleta); pisaba.length = 0; ctl.fija = false; rival = -1; menu.cierra(); ctl.suelta(); ctl.activo = true; const f = P.foto(), g = f?.g[P.yo]; if (g) ctl.yaw = Math.atan2(-g.x, -g.z); ctl.pitch = -0.14; ctl.traba(); ent = P.entrena ? new Entrena($('#pasos')) : null; $('#pasos').hidden = !ent;
   if (g == null && P.yo >= 0) porMirar = true;
 }
+// con Tab la cámara se queda mirando a un rival: el que tengas más de frente
+let rival = -1; const pisaba = [];
+function fijando(f, dt) {
+  const g = f.g[P.yo]; if (!ctl.fija || !g || g.fl & 1) { rival = -1; return; } const vale = (i) => i !== P.yo && f.g[i] && !(f.g[i].fl & 1) && !(P.gente[i].eq >= 0 && P.gente[i].eq === P.gente[P.yo].eq), hacia = (o) => Math.atan2(o.x - g.x, o.z - g.z), dif = (a) => Math.abs(Math.atan2(Math.sin(a - ctl.yaw), Math.cos(a - ctl.yaw)));
+  if (rival < 0 || !vale(rival)) { let m = 1e9; rival = -1; f.g.forEach((o, i) => { if (!vale(i)) return; const d = Math.hypot(o.x - g.x, (o.y - g.y) * 1.5, o.z - g.z) * (1 + dif(hacia(o)) * 0.6); if (d < m) { m = d; rival = i; } }); }
+  if (rival >= 0 && Math.hypot(f.g[rival].x - g.x, f.g[rival].z - g.z) > 0.5) ctl.sigueA(hacia(f.g[rival]), dt);
+}
+// cada pie que se apoya se escucha y levanta arena
+function pisadas(f) { f.g.forEach((g, i) => { const a = pisaba[i] || 0, b = g.fl & (FL.eliminado | FL.trepa | FL.cargado | FL.flojo | FL.ko) ? 0 : g.pf & 3; pisaba[i] = b; if (!(a & ~b) || g.fl & (FL.trepa | FL.cargado | FL.flojo)) return; const p = { x: g.x, y: g.y - 0.95, z: g.z }; son.pisada(p, i === P.yo, Math.hypot(g.bl, g.bf) > 0.3); E.ef.polvo(p, 2, 0.45); }); }
 let porMirar = false; // el invitado todavía no recibió la primera foto
 function nuevaSolo(entrena) { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg: entrena ? { mapa: 'torre', total: 2, nivel: 0 } : cfg }); P.alEmpezar = arranca; P.empieza(entrena); }
 function crear() { cierraP(); P = new Anfitrion({ R, nom: nom(), cfg, codigo: nuevoCodigo() }); engancha(); fondoQuieto(); menu.sala(P); }
@@ -64,7 +73,7 @@ function cuadro(t) {
   if (!f) { if (P) P.sucesos.length = 0; if (E.s && E.fUlt) E.dibuja(E.fUlt, dt, 0, orbitando(dt)); return; } if (f.g.length !== E.m?.length) return;
   E.fUlt = f; E.yo = P.esFondo ? -1 : P.yo; for (const e of P.sucesos.splice(0)) { E.ef.suceso(e, E); if (!P.esFondo) { son.suceso(e, P.yo); hud.suceso(e, f); ent?.suceso(e, P.yo); } }
   if (enJuego) {
-    const g = f.g[P.yo]; ctl.conArma = !!g && g.arma >= 0; if (porMirar && g) { porMirar = false; ctl.yaw = Math.atan2(-g.x, -g.z); } let sigo = P.yo; if (!g || g.fl & FL.eliminado) { const vivos = f.g.map((x, i) => i).filter((i) => !(f.g[i].fl & 1)); if (!vivos.includes(mirando)) mirando = vivos[0] ?? 0; sigo = mirando; if (f.fase === 'fin' && f.gana >= 0) sigo = f.gana; }
+    fijando(f, dt); pisadas(f); hud.fijo(rival); const g = f.g[P.yo]; ctl.conArma = !!g && g.arma >= 0; if (porMirar && g) { porMirar = false; ctl.yaw = Math.atan2(-g.x, -g.z); } let sigo = P.yo; if (!g || g.fl & FL.eliminado) { const vivos = f.g.map((x, i) => i).filter((i) => !(f.g[i].fl & 1)); if (!vivos.includes(mirando)) mirando = vivos[0] ?? 0; sigo = mirando; if (f.fase === 'fin' && f.gana >= 0) sigo = f.gana; }
     E.dibuja(f, dt, sigo, { yaw: ctl.yaw, pitch: -ctl.pitch }); hud.pone(f, E.cam, dt, E, P.codigo && !P.soyAnfitrion ? (P.perdido ? 'Esperando a quien creó la sala…' : P.directo ? `${Math.round(P.ping)} ms` : 'Conexión indirecta: va con más retraso') : '', pausa, ctl.faltaClic && !fin); ent?.pone(f, P, dt);
     if (f.fase === 'fin' && !fin) termina(f); if (fin && f.fase !== 'fin') fin = false; const o = son.oreja; o.x = E.cam.position.x; o.y = E.cam.position.y; o.z = E.cam.position.z; o.yaw = ctl.yaw; const m = Math.max(...f.g.map((x) => (MAPAS[P.cfg.mapa].modo === 'corona' ? x.puntos / 20 : x.rondas / 3)));
     son.paso(E.mundo.animo, m, f.fase === 'juego' && !pausa); mide(dt);
@@ -77,7 +86,7 @@ function mide(dt) { cuadros++; if (dt > 0.034) lentos++; if (cuadros > 300) { if
 try {
   const barra = $('#carga i'); if (!document.createElement('canvas').getContext('webgl2')) throw new Error('sin webgl'); await Promise.all([R.init(), carga((x) => { barra.style.width = Math.round(x * 100) + '%'; })]);
   E = new Escena($('#escena'), aj.calidad); son = new Sonido(aj); ctl = new Control(E.r.domElement, aj); menu = new Menu(hace); hud = new Hud(); menu.alClic = () => son.toca('boton', { v: 0.5, eco: 0 });
-  ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); });
+  ctl.alSoltar = () => pausar(true); ctl.alPausar = () => pausar(!pausa); E.r.domElement.addEventListener('click', () => { son.arranca(); if (enJuego && !pausa && !fin) ctl.traba(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape' && enJuego && !fin) { if (!pausa) pausar(true); } if (e.code === 'KeyN' && ent) ent.saltea(); if (e.code === 'KeyH' && enJuego && !e.repeat) { aj.chuleta = !aj.chuleta; guarda('ajustes', aj); hud.chuleta(aj.chuleta); } });
   addEventListener('hashchange', () => { if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); }); addEventListener('pagehide', () => { if (P?.codigo) P.salir(); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   fondo(); menu.inicio(yo.nom); if (/^#[A-Z0-9]{5}$/i.test(location.hash)) entrar(location.hash.slice(1)); requestAnimationFrame(cuadro); $('#carga').classList.add('va'); setTimeout(() => $('#carga').remove(), 700); window.CO = { get P() { return P; }, get E() { return E; }, ctl, hace, menu, hud, son };
 } catch (e) { console.error(e); $('#carga p').textContent = String(e.message) === 'sin webgl' ? 'Este navegador no puede mostrar gráficos 3D. Probá con Chrome, Edge o Firefox actualizados, y con la aceleración por hardware activada.' : 'No se pudo cargar el juego. Revisá la conexión y recargá la página.'; }

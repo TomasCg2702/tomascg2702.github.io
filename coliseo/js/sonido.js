@@ -30,6 +30,8 @@ export class Sonido {
   tambor(t, f, v) { const c = this.c, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f * 1.9, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.07); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42); o.connect(g).connect(this.mu); o.start(t); o.stop(t + 0.45); const s = c.createBufferSource(), b = c.createBiquadFilter(), q = c.createGain(); s.buffer = this.ruido; b.type = 'lowpass'; b.frequency.value = 900; q.gain.setValueAtTime(v * 0.35, t); q.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); s.connect(b).connect(q).connect(this.mu); s.start(t, r(0, 2)); s.stop(t + 0.1); }
   corno(t, f, dur, v) { const c = this.c; for (const [m, k] of [[1, 1], [2, 0.35], [3, 0.16], [1.006, 0.6]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f * m; const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.setValueAtTime(260, t); b.frequency.linearRampToValueAtTime(900, t + dur * 0.3); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * k, t + 0.09); g.gain.setValueAtTime(v * k, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur); o.connect(b).connect(g).connect(this.mu); o.start(t); o.stop(t + dur + 0.05); } }
   fanfarria() { if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime + 0.05; [[0, 196, 0.22], [0.22, 196, 0.22], [0.44, 261.6, 0.3], [0.74, 329.6, 0.9], [0.74, 196, 0.9]].forEach(([d, f, l]) => this.corno(t + d, f, l, 0.17)); }
+  // una pisada en la arena: cada pie que se apoya
+  pisada(p, mia, fuerte) { const c = this.c; if (!c || c.state !== 'running') return; let v = (mia ? 0.3 : 0.16) * (fuerte ? 1.5 : 1); v /= 1 + Math.max(0, Math.hypot(p.x - this.oreja.x, p.y - this.oreja.y, p.z - this.oreja.z) - 3) * 0.2; if (v < 0.02) return; const s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.ruido; b.type = 'lowpass'; b.frequency.value = r(480, 760) * (fuerte ? 0.7 : 1); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11); s.connect(b).connect(g).connect(this.ef); s.start(t, r(0, 2.5)); s.stop(t + 0.13); }
   // cada cuadro: tribuna y tambores. tension de 0 a 1
   paso(animo, tension, suena) {
     const c = this.c; if (!c || c.state !== 'running') return; const t = c.currentTime; for (const m of this.murmullo) { m.v.gain.setTargetAtTime(m.g * (0.11 + Math.min(1.2, animo) * 0.36), t, 0.18); m.b.frequency.setTargetAtTime(m.f * (1 + animo * 0.25), t, 0.3); }
@@ -58,7 +60,24 @@ export class Sonido {
       case 'metal': T(al('chapa', 4), { v: 0.6, t: 1.2 }); break;
       case 'seRompeArma': T(al('choque', 2), { v: 0.7, t: 1.4 }); break;
       case 'madera': T(al('pique', 3), { v: 0.6, t: 0.6 }); break;
-      case 'rompe': T(al('choque', 2), { v: 0.85, t: e.v ? 1.7 : 0.9 }); break;
+      case 'rompe': T(al('choque', 2), { v: 0.85, t: e.v === 1 ? 1.7 : e.v === 2 ? 0.7 : 0.9 }); if (e.v === 2) T(al('chapa', 4), { v: 0.7, t: 0.7 }); break;
+      case 'tropieza': T(al('pirueta', 2), { v: 0.45, t: 0.7 }); break;
+      case 'saltito': T(al('salto', 2), { v: 0.2, t: 0.8, eco: 0.1 }); break;
+      case 'patina': this.soplo(1400, 420, 0.4, 0.4 * mio, p); this.tono(620, 240, 0.32, 0.08 * mio, 'triangle'); break;
+      case 'pisoton': T(al('pelotazo', 2), { v: 0.95, t: 0.75 }); T(al('caida', 3), { v: 0.6, t: 0.9 }); break;
+      case 'zancadilla': T(al('pirueta', 2), { v: 0.6, t: 0.9 }); break;
+      case 'tronco': T(al('choque', 2), { v: 1, t: 0.75 }); T(al('pelotazo', 2), { v: 0.8, t: 0.8 }); break;
+      case 'troncoAviso': if (this.c?.state === 'running') this.corno(this.c.currentTime + 0.02, 147, 0.5, 0.1); break;
+      case 'troncoSale': T('choque-2', { v: 0.9, t: 0.6 }); this.soplo(120, 200, 2.2, 0.5, null); break;
+      case 'saltaTronco': this.tono(520, 780, 0.14, 0.1 * mio, 'triangle'); this.toca('aplausos', { v: 0.22, cada: 1.5 }); break;
+      case 'sismoAviso': T('trueno', { v: 0.6, t: 0.6, p: null }); break;
+      case 'sismo': this.toca('trueno', { v: 1.1, t: 0.5 }); this.soplo(90, 60, 2.6, 0.9, null); break;
+      case 'aguanto': if (e.b === yo) this.toca('aplausos', { v: 0.3, cada: 1 }); break;
+      case 'prende': this.soplo(500, 1800, 0.7, 0.5, p); T('explota', { v: 0.25, t: 1.7 }); break;
+      case 'arde': this.soplo(900, 2600, 0.8, 0.5, p); this.toca('hurra', { v: 0.25, cada: 2 }); break;
+      case 'bebe': for (let k = 0; k < 4; k++) this.tono(210 + k * 24, 320 + k * 30, 0.09, 0.14 * mio, 'sine', k * 0.13); break;
+      case 'furia': this.toca('hurra', { v: 0.8 }); this.fanfarria(); break;
+      case 'cesar': this.tono(784, 790, 0.14, 0.1, 'triangle'); this.tono(1047, 1050, 0.3, 0.1, 'triangle', 0.12); this.toca('aplausos', { v: 0.35, cada: 1.5 }); break;
       case 'mecha': this.soplo(3000, 5200, 1.2, 0.09, p); break;
       case 'bum': T('explota', { v: 1.25 }); T('trueno', { v: 0.5, t: 1.2 }); break;
       case 'lava': this.soplo(900, 200, 1.1, 0.5, p); T('explota', { v: 0.35, t: 0.7 }); this.toca('hurra', { v: 0.4, cada: 2 }); break;
