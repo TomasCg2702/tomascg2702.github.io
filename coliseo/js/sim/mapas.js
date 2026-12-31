@@ -32,10 +32,11 @@ const torre = {
     // pedestal de la corona
     cil(0, N3 + 0.4, 0, 0.34, 0.4, 'marmol'),
     // columnas rotas en la arena: refugio y munición de tropezones
-    ...[[9.4, 8.6, 1.5], [-9.6, 8.2, 0.8], [-9.2, -8.8, 1.7], [9.8, -8.2, 0.7]].map(([x, z, h]) => cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol')),
+    ...[[10.3, 7.6, 1.5], [-10.4, 7.8, 0.8], [-10.2, -7.8, 1.7], [10.4, -7.4, 0.7]].map(([x, z, h]) => cil(x, h / 2 - 0.1, z, 0.55, h / 2 + 0.1, 'marmol')),
   ],
   pinchos: [[0, N1, 5.15], [0, N1, -5.15], [5.2, N1, -4.7], [-5.2, N1, 4.7]].map(([x, y, z], i) => ({ p: V(x, y, z), r: 0.8, fase: i * 1.7 })),
   catapultas: [{ p: V(11.6, 0, 0), a: V(1.1, N3 + 0.7, 0) }, { p: V(-11.6, 0, 0), a: V(-1.1, N3 + 0.7, 0) }],
+  tronco: { x: 8, largo: 1.2, r: 0.27, desde: 12.6, vel: 6 }, // rueda por los costados de la torre
   barra: { p: V(0, N3 + 0.42, 0), r0: 0.36, r1: 2.7, brazos: 1, vel: 1.05, acel: 0, desde: 4 },
   corona: V(0, N3 + 0.95, 0),
   salidas: [[0, 12], [0, -12], [8.5, 8.5], [-8.5, -8.5], [-8.5, 8.5], [8.5, -8.5]].map(([x, z]) => V(x * 0.95, 0, z * 0.95)),
@@ -43,6 +44,7 @@ const torre = {
     ['barril', 7.6, 0, 9.4], ['barril', -7.9, 0, 9.2], ['barril', 13, 0, 4], ['barril', -13, 0, -4], ['bomba', 3.4, N1, 5.2], ['bomba', -3.4, N1, -5.2],
     ['cajon', 5.4, N1, 2.4], ['cajon', -5.4, N1, -2.4], ['cajon', 12.4, 0, -6], ['cajon', -12.4, 0, 6],
     ['anfora', 3.2, N2, 3.3], ['anfora', -3.2, N2, -3.3], ['anfora', 5.6, N1, 5.6], ['anfora', -5.6, N1, -5.6], ['anfora', 5.6, N1, -5.8], ['anfora', -5.6, N1, 5.8],
+    ['brasero', 3.3, N2, -3.3], ['brasero', -3.3, N2, 3.3], ['brasero', 3.6, 0, 11.6], ['brasero', -3.6, 0, -11.6], ['vino', 11, 0, 9], ['vino', -11, 0, -9],
   ],
   armas: [[4.5, 0, 9.5], [-4.5, 0, -9.5], [12.5, 0, 7], [-12.5, 0, -7], [2.6, N1, -5.4], [-2.6, N1, 5.4], [0, N2, 3.1], [0, N2, -3.1]].map((a) => V(...a)),
   // puntos de ruta para los bots: [x,y,z, vecinos]
@@ -83,7 +85,7 @@ const foso = {
   pinchos: [], catapultas: [],
   barra: { p: V(0, 0.44, 0), r0: 0.45, r1: 8.2, brazos: 2, vel: 0.75, acel: 0.012, desde: 14, max: 2.1 },
   salidas: [0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * Math.PI * 2; return V(Math.sin(a) * 5.4, 0, Math.cos(a) * 5.4); }),
-  cosas: [['barril', 3.4, 0, 6.6], ['barril', -3.4, 0, -6.6], ['bomba', 6.8, 0, -3], ['cajon', -6.8, 0, 3], ['anfora', 2, 0, -2.1], ['anfora', -2, 0, 2.1]],
+  cosas: [['barril', 3.4, 0, 6.6], ['barril', -3.4, 0, -6.6], ['bomba', 6.8, 0, -3], ['cajon', -6.8, 0, 3], ['anfora', 2, 0, -2.1], ['anfora', -2, 0, 2.1], ['brasero', 4.9, 0, 4.9], ['brasero', -4.9, 0, -4.9]],
   armas: [[0, 0, 7.2], [0, 0, -7.2], [7.2, 0, 0.8], [-7.2, 0, -0.8]].map((a) => V(...a)),
 };
 
@@ -105,5 +107,7 @@ export const COSAS = {
   cajon: { radio: 0.4, masa: 16, vida: 3, daño: 20, empuje: 6 },
   anfora: { radio: 0.26, masa: 5, vida: 1, daño: 16, empuje: 4 },
   arma: { radio: 0.25, masa: 4, vida: 99, daño: 0, empuje: 0 },
+  brasero: { radio: 0.36, masa: 15, vida: 1, daño: 14, empuje: 5 },
+  vino: { radio: 0.18, masa: 2, vida: 99, daño: 0, empuje: 0 },
 };
 export const TIPOS_COSA = Object.keys(COSAS);

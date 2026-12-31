@@ -3,6 +3,7 @@ import { V, Q, add, sub, mul, mad, len, lenH, dist, distH, norm, clamp, lerp, fw
 import { Gladiador, G, ALTO, B, grupo, P, N_PARTES, RAYO_MUNDO } from './gladiador.js';
 import { MAPAS, ARMAS, TIPOS_ARMA, COSAS } from './mapas.js';
 import { piensa } from './bots.js';
+import { reparteAzotes, pasoAzotes, charco, quema, pisada, favorA, bebe } from './azotes.js';
 
 export const DT = 1 / 60;
 const TODOS = 0xfc;
@@ -58,6 +59,7 @@ export class Juego {
   // ---- arranque de cada ronda
   reparte() {
     const m = this.mapa;
+    reparteAzotes(this);
     this.barra = { a: this.azar() * 6, v: 0 };
     if (this.barraB) this.barraB.setNextKinematicRotation(qy(this.barra.a));
     for (const c of [...this.cosas]) this.borraCosa(c);
@@ -89,13 +91,15 @@ export class Juego {
     this.fase = 'cuenta'; this.faseT = DURA.cuenta; this.ganador = null;
     this.ev('cuenta', V(), { v: this.ronda });
   }
+  pisada(g, l, p, fuerte) { pisada(this, g, l, p, fuerte); }
+  favorA(g, n) { favorA(this, g, n); }
   armaAlAzar() { return TIPOS_ARMA[Math.floor(this.azar() * TIPOS_ARMA.length)]; }
 
   creaCosa(tipo, p, arma) {
     const { R, w } = this, D = COSAS[tipo], cd = R.ColliderDesc;
-    const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(qy(this.azar() * 6)).setAngularDamping(0.6).setLinearDamping(0.08).setCcdEnabled(tipo === 'arma' || tipo === 'anfora'));
-    const d = tipo === 'barril' || tipo === 'bomba' ? cd.roundCylinder(0.42, 0.33, 0.04) : tipo === 'cajon' ? cd.cuboid(0.36, 0.36, 0.36) : tipo === 'anfora' ? cd.capsule(0.13, 0.17) : cd.cuboid(0.07, 0.05, Math.max(0.16, ARMAS[arma].largo / 2));
-    w.createCollider(d.setMass(D.masa).setFriction(0.7).setRestitution(0.15).setCollisionGroups(grupo(B.COSA, B.FIJO | B.COSA | (tipo === 'arma' ? 0 : TODOS) | (B.FIJO << 10))), b);
+    const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(qy(this.azar() * 6)).setAngularDamping(0.6).setLinearDamping(0.08).setCcdEnabled(tipo === 'arma' || tipo === 'anfora' || tipo === 'vino'));
+    const d = tipo === 'barril' || tipo === 'bomba' ? cd.roundCylinder(0.42, 0.33, 0.04) : tipo === 'cajon' ? cd.cuboid(0.36, 0.36, 0.36) : tipo === 'anfora' ? cd.capsule(0.13, 0.17) : tipo === 'brasero' ? cd.roundCylinder(0.38, 0.24, 0.03) : tipo === 'vino' ? cd.capsule(0.07, 0.09) : cd.cuboid(0.07, 0.05, Math.max(0.16, ARMAS[arma].largo / 2));
+    w.createCollider(d.setMass(D.masa).setFriction(0.7).setRestitution(0.15).setCollisionGroups(grupo(B.COSA, B.FIJO | B.COSA | (tipo === 'arma' || tipo === 'vino' ? 0 : TODOS) | (B.FIJO << 10))), b);
     const c = { id: this.idCosa++, tipo, b, radio: D.radio, vida: D.vida, arma, datos: arma ? ARMAS[arma] : null, usos: arma ? ARMAS[arma].usos : 0, enMano: null, cargada: null, mecha: 0, lanzadaT: 0, lanzadaPor: -1, reagrupa: 0, vAntes: V() };
     this.cosas.push(c);
     return c;
@@ -108,7 +112,7 @@ export class Juego {
     const i = this.cosas.indexOf(c); if (i >= 0) this.cosas.splice(i, 1);
   }
   golpeaCosa(c, fuerza, de, patada) {
-    if (c.tipo === 'arma' || !c.b) return;
+    if (c.tipo === 'arma' || c.tipo === 'vino' || !c.b) return;
     c.vida -= fuerza;
     const p = c.b.translation();
     this.ev('madera', p, { a: de ? de.i : -1, v: fuerza });
@@ -119,7 +123,8 @@ export class Juego {
   rompe(c, de) {
     const p = c.b.translation(), v = c.b.linvel(), t = c.tipo;
     this.borraCosa(c);
-    this.ev('rompe', p, { a: de ? de.i : -1, v: t === 'anfora' ? 1 : 0 });
+    this.ev('rompe', p, { a: de ? de.i : -1, v: t === 'anfora' ? 1 : t === 'brasero' ? 2 : 0 });
+    if (t === 'anfora') charco(this, 'aceite', p, de); else if (t === 'brasero') { charco(this, 'fuego', p, de); this.ev('prende', p, { a: de ? de.i : -1 }); }
     if ((t === 'barril' || t === 'cajon') && this.azar() < 0.55 && this.cosas.filter((x) => x.tipo === 'arma').length < 7) {
       const n = this.creaCosa('arma', V(p.x, p.y + 0.3, p.z), this.armaAlAzar());
       n.b.setLinvel(V(v.x * 0.2, 5, v.z * 0.2), true); n.b.setAngvel(V(3, 6, 2), true);
@@ -130,6 +135,7 @@ export class Juego {
     const p = c.b.translation(), de = c.lanzadaPor >= 0 ? this.g[c.lanzadaPor] : null;
     this.borraCosa(c);
     this.ev('bum', p, { a: de ? de.i : -1 });
+    charco(this, 'fuego', p, de, 0.85);
     const RAD = 4.4;
     for (const g of this.g) {
       if (g.eliminado) continue;
@@ -145,13 +151,14 @@ export class Juego {
       if (d > RAD) continue;
       const k = 1 - d / RAD, h = norm(sub(q, p));
       o.b.setLinvel(V(h.x * 10 * k, 5 * k + 2, h.z * 10 * k), true);
-      if (o.tipo === 'bomba') this.prende(o, 0.25); else if (o.tipo !== 'arma') { o.vida -= 3 * k; if (o.vida <= 0) this.rompe(o, de); }
+      if (o.tipo === 'bomba') this.prende(o, 0.25); else if (o.tipo !== 'arma' && o.tipo !== 'vino') { o.vida -= 3 * k; if (o.vida <= 0) this.rompe(o, de); }
     }
   }
 
   // ---- armas
   usar(g) {
     if (this.fase !== 'juego') return;
+    if (bebe(this, g)) return;
     if (g.arma) { this.sueltaArma(g, true); return; }
     const c = this.armaCerca(g);
     if (!c) return;
@@ -225,7 +232,7 @@ export class Juego {
     if (mejor) {
       if (c.b) { this.w.removeRigidBody(c.b); c.b = null; }
       c.en = 1; c.de = mejor.i; c.t = 0; mejor.corona = true;
-      this.ev('corona', mejor.pos(2), { a: mejor.i });
+      this.ev('corona', mejor.pos(2), { a: mejor.i }); favorA(this, mejor, 10);
     }
   }
   enCima(g) { const n = this.mapa.niveles, p = g.pos(0); return p.y > n.N3 + 0.3 && Math.abs(p.x) < n.R3 + 0.2 && Math.abs(p.z) < n.R3 + 0.2; }
@@ -284,7 +291,7 @@ export class Juego {
     g.sueltaTodo(); g.tiraArma(false); this.pierdeCorona(g);
     const p = g.pos(1), de = g.ultimoDeT > 0 ? g.ultimoDe : -1;
     this.ev('lava', p, { a: de, b: g.i });
-    if (de >= 0) this.g[de].stats.ko++;
+    if (de >= 0) { this.g[de].stats.ko++; favorA(this, this.g[de], 30); }
     g.eliminado = true; this.ultimoEnCaer = g;
     for (const b of g.b) { b.setLinvel(V(), false); b.setEnabled(false); }
   }
@@ -331,7 +338,8 @@ export class Juego {
       if (!c.b || c.rota) continue;
       if (c.mecha > 0) { c.mecha -= dt; if (c.mecha <= 0) { this.explota(c); continue; } }
       if (c.enMano) continue;
-      if (c.reagrupa > 0 && (c.reagrupa -= dt) <= 0) c.b.collider(0).setCollisionGroups(grupo(B.COSA, B.FIJO | B.COSA | (c.tipo === 'arma' ? 0 : TODOS) | (B.FIJO << 10)));
+      if (c.tipo === 'brasero' && !c.cargada && c.lanzadaT <= 0 && qrot(c.b.rotation(), V(0, 1, 0)).y < 0.6) { this.rompe(c, this.g[c.lanzadaPor] || null); continue; } // se volcó
+      if (c.reagrupa > 0 && (c.reagrupa -= dt) <= 0) c.b.collider(0).setCollisionGroups(grupo(B.COSA, B.FIJO | B.COSA | (c.tipo === 'arma' || c.tipo === 'vino' ? 0 : TODOS) | (B.FIJO << 10)));
       if (c.lanzadaT <= 0 || c.cargada) continue;
       c.lanzadaT -= dt;
       const v = c.b.linvel(), p = c.b.translation(), D = COSAS[c.tipo], rap = len(c.vAntes);
@@ -343,13 +351,14 @@ export class Juego {
         const d = norm(V(c.vAntes.x, 0, c.vAntes.z)), de = this.g[c.lanzadaPor] || null;
         const daño = c.tipo === 'arma' ? c.datos.daño * 1.15 : D.daño, emp = c.tipo === 'arma' ? 5.5 : D.empuje;
         o.recibe({ daño, dv: V(d.x * emp, 2.4, d.z * emp), piso: c.tipo === 'arma' ? 0.6 : 0.9, de, tipo: c.tipo === 'arma' ? 'armazo' : 'golpazo', en: p, parte: 1 });
+        if (c.tipo === 'brasero') quema(this, o, de);
         dio = true; break;
       }
       const freno = len(sub(v, c.vAntes));
       if (dio || (freno > 6 && rap > 5)) {
         if (c.tipo === 'arma') { c.lanzadaT = 0; if (dio) c.b.setLinvel(V(-v.x * 0.15, 2.5, -v.z * 0.15), true); this.ev('metal', p); if (dio && --c.usos <= 0) { this.ev('seRompeArma', p); this.borraCosa(c); } }
         else if (c.tipo === 'bomba') this.prende(c, 0.05);
-        else { c.vida -= c.tipo === 'anfora' ? 9 : 2; c.lanzadaT = dio ? 0 : Math.min(c.lanzadaT, 0.5); if (dio) c.b.setLinvel(V(-c.vAntes.x * 0.2, 2.5, -c.vAntes.z * 0.2), true); if (c.vida <= 0) this.rompe(c, this.g[c.lanzadaPor]); else this.ev('madera', p, { v: 2 }); }
+        else { c.vida -= c.tipo === 'anfora' || c.tipo === 'brasero' ? 9 : 2; c.lanzadaT = dio ? 0 : Math.min(c.lanzadaT, 0.5); if (dio) c.b.setLinvel(V(-c.vAntes.x * 0.2, 2.5, -c.vAntes.z * 0.2), true); if (c.vida <= 0) this.rompe(c, this.g[c.lanzadaPor]); else this.ev('madera', p, { v: 2 }); }
       }
     }
     if (this.fase !== 'juego') return;
@@ -357,7 +366,7 @@ export class Juego {
     const armas = this.cosas.filter((c) => c.tipo === 'arma').length, otras = this.cosas.length - armas;
     this.tArma += dt; this.tCosa += dt;
     if (this.tArma > (m.modo === 'foso' ? 11 : 9)) { this.tArma = 0; if (armas < (m.modo === 'foso' ? 3 : 5)) this.llueve('arma'); }
-    if (this.tCosa > (m.modo === 'foso' ? 9 : 11)) { this.tCosa = 0; if (otras < m.cosas.length) this.llueve(this.azar() < 0.45 ? 'bomba' : this.azar() < 0.5 ? 'barril' : 'anfora'); }
+    if (this.tCosa > (m.modo === 'foso' ? 9 : 11)) { this.tCosa = 0; if (otras < m.cosas.length) this.llueve(this.azar() < 0.45 ? 'bomba' : ['barril', 'anfora', 'anfora', 'brasero', 'vino'][Math.floor(this.azar() * 5)]); }
   }
   llueve(tipo) {
     const m = this.mapa;
@@ -400,6 +409,7 @@ export class Juego {
         }
       }
     }
+    if (juega) pasoAzotes(this, dt);
     for (const p of this.pinchos) {
       // 0 guardados (3 s) -> 1 avisan (0.8) -> 2 arriba (0.9)
       if (!juega) { p.est = 0; continue; }
