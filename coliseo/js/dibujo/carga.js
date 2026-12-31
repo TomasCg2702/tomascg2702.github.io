@@ -9,13 +9,15 @@ export const A = { modelos: {}, tex: {} };
 
 export async function carga(avisa = () => {}) {
   await MeshoptDecoder.ready;
+  // donde no se pueden servir .glb, vienen todos juntos en un json
+  const juntos = window.CO_MODELOS && fetch(window.CO_MODELOS).then((r) => r.json());
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader();
   const mods = ['gladiador', 'botas', 'short', 'barril', 'cajon', 'anfora', ...new Set(Object.values(ARMAS).map((a) => a.malla))];
   const texs = ['arena_diff', 'arena_nor', 'muro_diff', 'muro_nor', 'losa_diff', 'losa_nor', 'madera_diff', 'madera_nor', 'marmol_diff', 'marmol_nor', 'cielo_tarde', 'cielo_dia'];
   let n = 0; const total = mods.length + texs.length, listo = () => avisa(++n / total);
   const intenta = async (f, veces = 3) => { for (let k = 0; ; k++) try { return await f(); } catch (e) { if (k >= veces - 1) throw e; await new Promise((r) => setTimeout(r, 500 * (k + 1))); } };
   await Promise.all([
-    ...mods.map(async (m) => { A.modelos[m] = await intenta(() => gl.loadAsync(RAIZ + m + '.glb')); listo(); }),
+    ...mods.map(async (m) => { A.modelos[m] = await intenta(async () => { const j = juntos && (await juntos)[m]; return j ? gl.parseAsync(Uint8Array.from(atob(j), (c) => c.charCodeAt(0)).buffer, RAIZ) : gl.loadAsync(RAIZ + m + '.glb'); }); listo(); }),
     ...texs.map(async (t) => {
       const x = await intenta(() => tl.loadAsync(RAIZ + 'tex/' + t + '.webp'));
       if (t.startsWith('cielo')) x.mapping = THREE.EquirectangularReflectionMapping; else { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; }
