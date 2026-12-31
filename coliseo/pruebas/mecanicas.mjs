@@ -1,5 +1,5 @@
 // Prueba cada mecánica por separado, apretando botones como una persona.
-import R from '../vendor/rapier/rapier.mjs';
+import R from '../vendor/rapier/rapier.js';
 import { Juego } from '../js/sim/juego.js';
 import { ALTO, S } from '../js/sim/gladiador.js';
 import { V, dist, distH } from '../js/sim/math.js';

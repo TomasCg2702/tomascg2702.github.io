@@ -1,4 +1,4 @@
-import R from '../vendor/rapier/rapier.mjs';
+import R from '../vendor/rapier/rapier.js';
 import { carga } from './dibujo/carga.js';
 import { Escena } from './dibujo/escena.js';
 import { Anfitrion, Invitado, cfgSana } from './partida.js';

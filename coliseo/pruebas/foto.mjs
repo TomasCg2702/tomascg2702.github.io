@@ -1,4 +1,4 @@
-import R from '../vendor/rapier/rapier.mjs';
+import R from '../vendor/rapier/rapier.js';
 import { Juego } from '../js/sim/juego.js';
 import { saca, empaca, abre } from '../js/foto.js';
 await R.init(); let mal = 0;

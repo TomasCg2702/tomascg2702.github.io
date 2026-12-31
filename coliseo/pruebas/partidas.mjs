@@ -1,6 +1,6 @@
 // Juega partidas enteras entre bots, sin gráficos, y avisa si algo se rompe.
 //   node pruebas/partidas.mjs [cuántas] [mapa] [jugadores]
-import R from '../vendor/rapier/rapier.mjs';
+import R from '../vendor/rapier/rapier.js';
 import { Juego } from '../js/sim/juego.js';
 await R.init();
 const [n = 6, mapa = 'todos', cuantos = 0, semilla0 = 1] = process.argv.slice(2).map((x) => (isNaN(x) ? x : +x));
